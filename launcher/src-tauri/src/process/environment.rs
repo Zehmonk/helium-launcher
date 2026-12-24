@@ -116,6 +116,8 @@ pub(super) const MANAGED_LARP_ENV_KEYS: &[&str] = &[
     "LARP_IN_WORLD_PIPELINE_WORKERS",
     "LARP_DSTORAGE_STORE_ZLIB",
     "LARP_INFLATE_CACHE_MB",
+    "LARP_HOST_RAM_FLOOR_MB",
+    "LARP_IDLE_INDIRECT_CAP_MB",
     "LARP_CBV_SCRATCH_REUSE",
     "LARP_DEFER_CLOSE",
     "LARP_ASYNC_CLOSE",
@@ -578,33 +580,58 @@ fn build_for_adapter(
             ("LARP_FRAME_CATCH_UP", "1"),
             ("LARP_DSTORAGE_STORE_ZLIB", "0"),
             ("LARP_CBV_SCRATCH_REUSE", "1"),
-            ("LARP_DEFER_CLOSE", "1"),
-            ("LARP_ASYNC_CLOSE", "1"),
             ("LARP_INDIRECT_ADAPTIVE_SPLIT", "1"),
             ("LARP_POOL_PACK", "1"),
-            ("LARP_OBJECT_DIRECT", "1"),
             ("LARP_SHARPEN_RCAS_TILE", "1"),
-            ("LARP_SUBRENDER_BOOST_PRIORITY", "highest"),
             ("HELIUM_ANISOTROPY_16X", "1"),
         ] {
             if ctx.inherited(key).is_none() {
                 child.env(key, val);
             }
         }
+        let detected_hw = crate::hardware::detect();
         let has_high_ram = is_4060_5600
-            || crate::hardware::detect()
+            || detected_hw
                 .ram_bytes
                 .is_some_and(|b| b >= (24u64 << 30));
+        let is_tight_ram = !has_high_ram
+            && detected_hw
+                .ram_bytes
+                .is_some_and(|b| b <= (18u64 << 30));
+        let logical_threads = std::thread::available_parallelism().map_or(8, usize::from);
         if ctx.inherited("LARP_INFLATE_CACHE_MB").is_none() {
-            child.env("LARP_INFLATE_CACHE_MB", if has_high_ram { "512" } else { "320" });
+            let mb = if has_high_ram {
+                "512"
+            } else if is_tight_ram {
+                "128"
+            } else {
+                "256"
+            };
+            child.env("LARP_INFLATE_CACHE_MB", mb);
+        }
+        if is_tight_ram {
+            if ctx.inherited("LARP_HOST_RAM_FLOOR_MB").is_none() {
+                child.env("LARP_HOST_RAM_FLOOR_MB", "1536");
+            }
+            if ctx.inherited("LARP_IDLE_INDIRECT_CAP_MB").is_none() {
+                child.env("LARP_IDLE_INDIRECT_CAP_MB", "16");
+            }
+        }
+        // Async command-list close helps 16T+ / 24GB+ CPUs; on 6C/12T + 16GB it causes
+        // submit-thread steal contention and higher commit RAM, so keep inline close there.
+        if has_high_ram && logical_threads >= 16 {
+            for (key, val) in [("LARP_DEFER_CLOSE", "1"), ("LARP_ASYNC_CLOSE", "1")] {
+                if ctx.inherited(key).is_none() {
+                    child.env(key, val);
+                }
+            }
         }
         if has_high_ram
             && ctx.inherited("LARP_KEEP_GRAPHICS_PIPELINES").is_none()
         {
             child.env("LARP_KEEP_GRAPHICS_PIPELINES", "base");
         }
-        if (is_4060_5600
-            || std::thread::available_parallelism().is_ok_and(|n| n.get() <= 12))
+        if (is_4060_5600 || logical_threads <= 12)
             && ctx.inherited("LARP_IN_WORLD_PIPELINE_WORKERS").is_none()
         {
             child.env("LARP_IN_WORLD_PIPELINE_WORKERS", "2");

@@ -240,7 +240,7 @@ export function resetExperimental(): void {
 }
 
 export type HeliumGpuId = 'rtx3060ti' | 'rtx4060' | 'rtx4060_5600' | 'rtx5060'
-export type HeliumTier = 'quality50' | 'maxfps'
+export type HeliumTier = 'quality50' | 'maxfps' | 'smooth2x'
 
 export interface HeliumGpuInfo {
   id: HeliumGpuId
@@ -264,7 +264,7 @@ export const HELIUM_GPUS: HeliumGpuInfo[] = [
     streamMb: 3200,
     cardMb: 6600,
     keptMipsMb: 256,
-    note: '50+ FPS Native · Good Graphics · No FG',
+    note: 'CPU & VRAM Tuned · 8 GB',
   },
   {
     id: 'rtx4060',
@@ -275,7 +275,7 @@ export const HELIUM_GPUS: HeliumGpuInfo[] = [
     streamMb: 2800,
     cardMb: 6400,
     keptMipsMb: 192,
-    note: '50+ FPS Native · Bandwidth-Tuned · No FG',
+    note: 'Bandwidth-Tuned · 8 GB',
   },
   {
     id: 'rtx4060_5600',
@@ -286,7 +286,7 @@ export const HELIUM_GPUS: HeliumGpuInfo[] = [
     streamMb: 2900,
     cardMb: 6500,
     keptMipsMb: 256,
-    note: '50+ FPS Native · R5 5600 + 32 GB RAM · No FG',
+    note: 'R5 5600 + 32 GB RAM · 8 GB DS Cache',
   },
   {
     id: 'rtx5060',
@@ -297,7 +297,7 @@ export const HELIUM_GPUS: HeliumGpuInfo[] = [
     streamMb: 3400,
     cardMb: 6800,
     keptMipsMb: 320,
-    note: '50+ FPS Native · High Graphics · No FG',
+    note: 'GDDR7 High-BW · 8 GB',
   },
 ]
 
@@ -323,7 +323,7 @@ export function heliumNative50Preset(
   const qualitySettings: Values = {
     frame_rate: '60',
     frame_generation: 'off',
-    frame_generator: 'dlss',
+    frame_generator: 'fsr',
     upscaler: 'dlss',
     upscaler_mode: 'balanced',
     upscaler_sharpening: '0.4',
@@ -333,6 +333,7 @@ export function heliumNative50Preset(
     neural_rendering: 'off',
     texture_detail: 'full',
     draw_scale: '60%',
+    small_cull_threshold: '1',
     crowd_density: '40%',
     traffic_density: '40%',
     bvh_quality: 'low',
@@ -344,7 +345,10 @@ export function heliumNative50Preset(
     directional_shadow_quality: 'medium',
     local_shadow_quality: 'low',
     shadow_soft_shadows: 'low',
-    directional_screen_space_shadow_quality: '1',
+    directional_screen_space_shadow_quality: '0',
+    world_height_shadow_quality: '0',
+    shadow_alpha_shadow_quality: 'low',
+    shadow_alpha_tinted_shadows: 'off',
     lighting_quality: 'high',
     reflection_quality: 'medium',
     mirror_quality: 'low',
@@ -352,6 +356,10 @@ export function heliumNative50Preset(
     subsurface_scatter_quality: 'medium',
     decal_quality: 'high',
     alpha_transmission: 'medium',
+    deepsurface_quality: 'low',
+    fur_display_quality: 'low',
+    tree_quality: 'low',
+    imposter_quality: 'low',
     tessellation: 'low',
     tree_tessellation_enabled: 'off',
     volumetrics_quality: 'low',
@@ -360,7 +368,11 @@ export function heliumNative50Preset(
     water_quality: 'medium',
     water_lighting_quality: 'low',
     water_simulation_quality: 'low',
+    water_surface_wave_sim_quality: 'low',
     water_tessellation_quality: 'low',
+    water_reflection_ssr: 'off',
+    water_reflection_res_x: '256',
+    water_reflection_res_y: '128',
     pom_quality: 'low',
     shadow_grass_shadows: 'low',
     shadow_long_shadows: 'off',
@@ -370,6 +382,7 @@ export function heliumNative50Preset(
     texture_streaming_quality: 'medium',
     vehicle_hd_count: '1',
     ssro_sample_count: '1',
+    map_msaa: 'off',
     vrs_enabled: 'on',
     async_compute_enabled: 'on',
     motion_blur: 'off',
@@ -379,28 +392,48 @@ export function heliumNative50Preset(
 
   const maxFpsOverrides: Values = {
     upscaler_mode: 'performance',
-    draw_scale: '50%',
+    draw_scale: '40%',
+    lod_scale: '0.5',
+    grass_lod: '0.25',
+    small_cull_threshold: '2',
     crowd_density: '25%',
     traffic_density: '25%',
-    global_illumination_quality: 'medium',
-    lighting_quality: 'medium',
-    directional_shadow_quality: 'medium',
+    global_illumination_quality: 'low',
+    lighting_quality: 'low',
+    directional_shadow_quality: 'low',
     local_shadow_quality: 'low',
     reflection_quality: 'low',
     particle_quality: 'low',
-    water_quality: 'medium',
-    water_lighting_quality: 'low',
-    water_simulation_quality: 'low',
+    water_quality: 'low',
     subsurface_scatter_quality: 'low',
-    decal_quality: 'medium',
+    decal_quality: 'low',
     alpha_transmission: 'low',
+    texture_streaming_quality: 'low',
     vehicle_hd_count: '0',
+    vehicle_lod_bias: '1',
+    decoration_resolution_shift: '1',
+    damage_models_enabled: 'off',
+    timecycle_quality: 'low',
     ssro_sample_count: '1',
+  }
+
+  const smooth2xOverrides: Values = {
+    frame_generator: 'fsr',
+    frame_generation: '2x',
+    draw_scale: '50%',
+    small_cull_threshold: '1',
+    crowd_density: '25%',
+    traffic_density: '25%',
+    global_illumination_quality: 'medium',
+    lighting_quality: 'high',
+    vehicle_hd_count: '1',
   }
 
   const baseSettings: Values = tier === 'maxfps'
     ? { ...qualitySettings, ...maxFpsOverrides }
-    : qualitySettings
+    : tier === 'smooth2x'
+      ? { ...qualitySettings, ...smooth2xOverrides }
+      : qualitySettings
 
   const baseLaunch: Partial<LaunchOptions> = {
     console: 'series-s',
@@ -432,28 +465,7 @@ export function heliumNative50Preset(
       },
       settings: {
         ...baseSettings,
-        draw_scale: tier === 'maxfps' ? '50%' : '60%',
-        crowd_density: tier === 'maxfps' ? '25%' : '40%',
-        traffic_density: tier === 'maxfps' ? '25%' : '40%',
-        global_illumination_quality: tier === 'maxfps' ? 'medium' : 'high',
-        lighting_quality: tier === 'maxfps' ? 'medium' : 'high',
-        directional_shadow_quality: 'medium',
-        local_shadow_quality: 'low',
-        reflection_quality: tier === 'maxfps' ? 'low' : 'medium',
-        water_quality: 'medium',
-        water_lighting_quality: 'low',
-        water_simulation_quality: 'low',
-        decal_quality: tier === 'maxfps' ? 'medium' : 'high',
-        texture_streaming_quality: 'medium',
-        vehicle_hd_count: tier === 'maxfps' ? '0' : '1',
-        ssro_sample_count: '1',
-        vrs_enabled: 'on',
-        async_compute_enabled: 'on',
-        upscaler: 'dlss',
-        upscaler_mode: tier === 'maxfps' ? 'performance' : 'balanced',
-        upscaler_sharpening: '0.4',
-        frame_generation: 'off',
-        frame_rate: '60',
+        texture_streaming_quality: tier === 'maxfps' ? 'low' : 'medium',
       },
     }
   }
@@ -463,15 +475,7 @@ export function heliumNative50Preset(
       launch: { ...baseLaunch, streamBudget: 2800, cardBudget: 6400, keptMipsMb: 192 },
       settings: {
         ...baseSettings,
-        draw_scale: tier === 'maxfps' ? '50%' : '60%',
-        crowd_density: tier === 'maxfps' ? '25%' : '40%',
-        traffic_density: tier === 'maxfps' ? '25%' : '40%',
-        directional_shadow_quality: 'medium',
-        local_shadow_quality: 'low',
-        water_quality: 'medium',
         texture_streaming_quality: 'low',
-        vehicle_hd_count: tier === 'maxfps' ? '0' : '1',
-        upscaler_mode: tier === 'maxfps' ? 'performance' : 'balanced',
       },
     }
   }
@@ -482,8 +486,7 @@ export function heliumNative50Preset(
       settings: {
         ...baseSettings,
         upscaler_mode: tier === 'maxfps' ? 'balanced' : 'quality',
-        reflection_quality: tier === 'maxfps' ? 'medium' : 'high',
-        bvh_quality: tier === 'maxfps' ? 'low' : 'medium',
+        reflection_quality: tier === 'maxfps' ? 'low' : 'high',
       },
     }
   }
@@ -495,6 +498,6 @@ export function applyHeliumGpuPreset(gpu: HeliumGpuId, tier: HeliumTier = 'quali
   const info = HELIUM_GPUS.find(item => item.id === gpu)
   if (!info) return
   const preset = heliumNative50Preset(gpu, state.hardware?.logicalCores, tier, state.hardware?.ramBytes)
-  const suffix = tier === 'maxfps' ? '60+ Max FPS' : '50+ Quality'
+  const suffix = tier === 'maxfps' ? 'Max Native FPS' : tier === 'smooth2x' ? 'Smooth 2x (FSR FG)' : 'Balanced Native'
   applyWithUndo(preset, `Helium ${suffix} · ${info.label}`, `helium-${gpu}-${tier}`)
 }

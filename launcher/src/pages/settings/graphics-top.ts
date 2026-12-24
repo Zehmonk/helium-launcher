@@ -46,11 +46,14 @@ function renderHeliumOptimizerCard(pending: boolean): string {
       }).join('')}
     </div>
     <div class="helium-strip-actions">
-      <button type="button" class="btn sm" data-action="helium-preset" data-helium-gpu="${info.id}" data-helium-tier="maxfps"${pending ? ' disabled' : ''}>
-        ${tx('60+ FPS')}
+      <button type="button" class="btn sm" data-action="helium-preset" data-helium-gpu="${info.id}" data-helium-tier="maxfps" title="${tx('Aggressive CPU draw-call culling, no Frame Generation')}"${pending ? ' disabled' : ''}>
+        ${tx('Max Native')}
       </button>
-      <button type="button" class="btn sm primary" data-action="helium-preset" data-helium-gpu="${info.id}" data-helium-tier="quality50"${pending ? ' disabled' : ''}>
-        ${tx('50+ Graphics')}
+      <button type="button" class="btn sm primary" data-action="helium-preset" data-helium-gpu="${info.id}" data-helium-tier="quality50" title="${tx('Balanced sharp visuals, no Frame Generation')}"${pending ? ' disabled' : ''}>
+        ${tx('Balanced')}
+      </button>
+      <button type="button" class="btn sm" data-action="helium-preset" data-helium-gpu="${info.id}" data-helium-tier="smooth2x" title="${tx('Native FSR Frame Generation 2x (no MFG Unlocker)')}"${pending ? ' disabled' : ''}>
+        ${tx('Smooth 2×')}
       </button>
       <button type="button" class="btn sm helium-fps-toggle${fpsOpen ? ' active' : ''}" id="fps-drawer-toggle" data-action="fps-toggle-drawer" aria-expanded="${fpsOpen}" aria-controls="helium-fps-card">
         ${esc(fpsText)}

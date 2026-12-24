@@ -823,7 +823,8 @@ async function runAction(name: string, triggerBtn?: HTMLButtonElement): Promise<
       break
     case 'helium-preset': {
       const gpu = triggerBtn?.dataset.heliumGpu as HeliumGpuId | undefined
-      const tier = triggerBtn?.dataset.heliumTier === 'maxfps' ? 'maxfps' : 'quality50'
+      const rawTier = triggerBtn?.dataset.heliumTier
+      const tier = rawTier === 'maxfps' ? 'maxfps' : rawTier === 'smooth2x' ? 'smooth2x' : 'quality50'
       if (gpu === 'rtx3060ti' || gpu === 'rtx4060' || gpu === 'rtx4060_5600' || gpu === 'rtx5060') {
         clearTrimUndo()
         applyHeliumGpuPreset(gpu, tier)
@@ -1038,7 +1039,7 @@ function mountShell(): void {
       </div>
 
       <header class="top" data-tauri-drag-region>
-        <div class="brand" data-tauri-drag-region>${brandMark}<b data-tauri-drag-region>HELIUM</b><span class="helium-ver-badge" data-tauri-drag-region>${esc(state.boot?.appVersion || '1.1.0')}</span></div>
+        <div class="brand" data-tauri-drag-region>${brandMark}<b data-tauri-drag-region>HELIUM</b><span class="helium-ver-badge" data-tauri-drag-region>${esc(state.boot?.appVersion || '1.2.0')}</span></div>
         <nav class="nav" role="tablist" aria-label="${tx('Primary views')}">
           <span class="slab"></span>
           ${primary.map(id => `<button class="nv" id="tab-${id}" role="tab" data-tab="${id}" aria-controls="pane"
