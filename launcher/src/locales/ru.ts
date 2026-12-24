@@ -2217,6 +2217,7 @@ export default {
   "Menus & Trainers": "Меню / Трейнеры",
   "Loaders (VISE / Hook)": "Загрузчики (VISE)",
   "Gameplay": "Геймплей",
+  "Other mods": "Другое",
   "Loading GTA VI mod catalog from PortWatch VI…": "Загрузка каталога модов GTA VI из PortWatch VI…",
   "Could not load mod catalog": "Не удалось загрузить каталог модов",
   "No mods match your filter.": "По вашему запросу моды не найдены.",

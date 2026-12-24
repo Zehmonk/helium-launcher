@@ -4,7 +4,7 @@
 
 use std::{
     fs::{self, File},
-    io::{self, Read, Write},
+    io::{self, Write},
     path::{Component, Path, PathBuf},
     time::Duration,
 };
@@ -15,8 +15,12 @@ use zip::ZipArchive;
 
 use crate::config::Config;
 
-const CATALOG_URL: &str = "https://portwatch-vi.xyz/data/mods.json";
-const USER_AGENT: &str = "Helium-Launcher/1.4.0";
+const CATALOG_SOURCES: &[(&str, u64)] = &[
+    ("https://portwatch-vi.xyz/data/mods.json", 3),
+    ("https://raw.githubusercontent.com/Zehmonk/helium-launcher/main/mods-catalog.json", 12),
+    ("https://raw.githubusercontent.com/4lwayz/portwatch-vi/main/data/mods.json", 12),
+];
+const USER_AGENT: &str = "Helium-Launcher/1.4.1";
 const MAX_DOWNLOAD_BYTES: u64 = 256 * 1024 * 1024;
 const MAX_EXTRACT_FILES: usize = 512;
 
@@ -68,9 +72,9 @@ struct RawMod {
     repo: Option<String>,
     category: Option<String>,
     #[serde(default)]
-    likes: u64,
+    likes: Option<u64>,
     #[serde(default)]
-    stale: bool,
+    stale: Option<bool>,
     gh: Option<RawGh>,
 }
 
@@ -81,11 +85,11 @@ struct RawGh {
     description: Option<String>,
     lead: Option<String>,
     #[serde(default)]
-    stars: u64,
+    stars: Option<u64>,
     #[serde(rename = "pushedAt")]
     pushed_at: Option<String>,
     #[serde(default)]
-    archived: bool,
+    archived: Option<bool>,
     release: Option<RawReleaseMeta>,
 }
 
@@ -108,11 +112,14 @@ struct GhAsset {
     browser_download_url: String,
 }
 
-fn http_client() -> Result<reqwest::blocking::Client> {
-    reqwest::blocking::Client::builder()
+fn async_http_client(timeout_secs: u64) -> Result<reqwest::Client> {
+    reqwest::Client::builder()
+        .https_only(true)
+        .http1_only()
         .user_agent(USER_AGENT)
-        .timeout(Duration::from_secs(20))
-        .connect_timeout(Duration::from_secs(10))
+        .connect_timeout(Duration::from_secs(timeout_secs.min(8)))
+        .read_timeout(Duration::from_secs(timeout_secs.min(15)))
+        .timeout(Duration::from_secs(timeout_secs))
         .build()
         .context("Creating HTTP client")
 }
@@ -136,20 +143,49 @@ pub fn validate_repo(repo: &str) -> Result<(&str, &str)> {
     Ok((owner, name))
 }
 
-pub fn fetch_catalog() -> Result<CatalogResponse> {
-    let client = http_client()?;
-    let resp = client
-        .get(CATALOG_URL)
-        .send()
-        .context("Connecting to PortWatch VI mod catalog")?
-        .error_for_status()
-        .context("PortWatch VI mod catalog returned an error")?;
-    let raw: RawCatalog = serde_json::from_reader(resp)
-        .context("Parsing PortWatch VI mod catalog JSON")?;
+async fn fetch_catalog_bytes() -> Result<Vec<u8>> {
+    let mut last_err = None;
+    for &(url, secs) in CATALOG_SOURCES {
+        let client = match async_http_client(secs) {
+            Ok(c) => c,
+            Err(e) => {
+                last_err = Some(e);
+                continue;
+            }
+        };
+        let attempt = async {
+            let resp = client
+                .get(url)
+                .header("Accept", "application/json")
+                .header("Accept-Encoding", "identity")
+                .send()
+                .await
+                .with_context(|| format!("Connecting to {url}"))?
+                .error_for_status()
+                .with_context(|| format!("HTTP error from {url}"))?;
+            resp.bytes()
+                .await
+                .map(|b| b.to_vec())
+                .with_context(|| format!("Reading body from {url}"))
+        }
+        .await;
+        match attempt {
+            Ok(body) if !body.is_empty() => return Ok(body),
+            Ok(_) => last_err = Some(anyhow::anyhow!("Empty response from {url}")),
+            Err(err) => last_err = Some(err),
+        }
+    }
+    Err(last_err.unwrap_or_else(|| anyhow::anyhow!("All mod catalog sources failed")))
+}
+
+pub async fn fetch_catalog() -> Result<CatalogResponse> {
+    let body = fetch_catalog_bytes().await?;
+    let raw: RawCatalog =
+        serde_json::from_slice(&body).context("Parsing PortWatch VI mod catalog JSON")?;
 
     let mut mods = Vec::new();
     for item in raw.mods {
-        if item.stale {
+        if item.stale.unwrap_or(false) {
             continue;
         }
         let category = item.category.unwrap_or_else(|| "other".into());
@@ -157,7 +193,7 @@ pub fn fetch_catalog() -> Result<CatalogResponse> {
             continue;
         }
         let gh = item.gh;
-        if gh.as_ref().is_some_and(|g| g.archived) {
+        if gh.as_ref().and_then(|g| g.archived).unwrap_or(false) {
             continue;
         }
         let repo = item
@@ -172,7 +208,6 @@ pub fn fetch_catalog() -> Result<CatalogResponse> {
             .and_then(|g| g.release.as_ref())
             .and_then(|r| r.tag.clone())
             .filter(|t| !t.trim().is_empty());
-        // Only show mods that actually publish a downloadable GitHub release.
         if tag.is_none() {
             continue;
         }
@@ -187,7 +222,8 @@ pub fn fetch_catalog() -> Result<CatalogResponse> {
             .unwrap_or("")
             .trim()
             .to_owned();
-        let stars = gh.as_ref().map_or(0, |g| g.stars);
+        let stars = gh.as_ref().and_then(|g| g.stars).unwrap_or(0);
+        let likes = item.likes.unwrap_or(0);
         let updated_at = gh.as_ref().and_then(|g| g.pushed_at.clone());
         let url = format!("https://github.com/{repo}");
         mods.push(CatalogMod {
@@ -197,7 +233,7 @@ pub fn fetch_catalog() -> Result<CatalogResponse> {
             category,
             description,
             stars,
-            likes: item.likes,
+            likes,
             tag,
             updated_at,
             url,
@@ -352,7 +388,10 @@ fn strip_common_root(paths: &[PathBuf]) -> Option<String> {
     }
     let root = first.components().next()?.as_os_str().to_str()?.to_owned();
     let root_lower = root.to_ascii_lowercase();
-    if matches!(root_lower.as_str(), "mods" | "vise" | "plugins" | "scripts") {
+    if matches!(
+        root_lower.as_str(),
+        "mods" | "vise" | "plugins" | "scripts" | "profiles"
+    ) {
         return None;
     }
     if paths.iter().all(|p| {
@@ -384,12 +423,14 @@ fn route_zip_entry(rel: &Path, is_vise_bundle: bool, vise_present: bool) -> Opti
     let first_lower = parts[0].to_ascii_lowercase();
 
     if is_vise_bundle {
-        // Install VISE core, proxy, manifests, and vise/ tree directly into runner root.
+        // VISE Runner Bundle places vise_core.dll, xinput1_4.dll, vise.ini, plugins/,
+        // scripts/, profiles/, and mods/ directly in the runner directory.
         if parts.len() == 1 {
             if matches!(
                 file_lower.as_str(),
                 "vise_core.dll"
                     | "xinput1_4.dll"
+                    | "vise.ini"
                     | "vise.toml"
                     | ".vise-install-manifest.json"
                     | ".vise-manage-manifest.json"
@@ -399,13 +440,15 @@ fn route_zip_entry(rel: &Path, is_vise_bundle: bool, vise_present: bool) -> Opti
             }
             return None;
         }
-        if first_lower == "vise" {
+        if matches!(
+            first_lower.as_str(),
+            "plugins" | "scripts" | "profiles" | "mods" | "vise"
+        ) {
             return Some(rel.to_path_buf());
         }
         return None;
     }
 
-    // Skip documentation / installers / macOS metadata inside generic mod zips.
     if first_lower == "__macosx"
         || matches!(
             file_lower.as_str(),
@@ -421,18 +464,16 @@ fn route_zip_entry(rel: &Path, is_vise_bundle: bool, vise_present: bool) -> Opti
         return None;
     }
 
-    if first_lower == "mods" || first_lower == "vise" {
+    if matches!(first_lower.as_str(), "mods" | "plugins" | "scripts") {
         return Some(rel.to_path_buf());
     }
-    if first_lower == "plugins" {
-        let mut p = PathBuf::from("vise");
-        p.push(rel);
-        return Some(p);
-    }
-    if first_lower == "scripts" {
-        let mut p = PathBuf::from("vise");
-        p.push(rel);
-        return Some(p);
+    // Normalize zips wrapped in vise/plugins/ or vise/scripts/ into runner-root plugins/ or scripts/.
+    if first_lower == "vise" && parts.len() >= 2 {
+        let second_lower = parts[1].to_ascii_lowercase();
+        if matches!(second_lower.as_str(), "plugins" | "scripts") {
+            return Some(rel.strip_prefix(&parts[0]).unwrap_or(rel).to_path_buf());
+        }
+        return Some(rel.to_path_buf());
     }
     if first_lower == "stream" {
         let mut p = PathBuf::from("mods");
@@ -440,12 +481,12 @@ fn route_zip_entry(rel: &Path, is_vise_bundle: bool, vise_present: bool) -> Opti
         return Some(p);
     }
     if file_lower.ends_with(".luau") || file_lower.ends_with(".lua") {
-        let mut p = PathBuf::from("vise").join("scripts");
+        let mut p = PathBuf::from("scripts");
         p.push(rel);
         return Some(p);
     }
     if file_lower.ends_with(".asi") && vise_present {
-        let mut p = PathBuf::from("vise").join("plugins");
+        let mut p = PathBuf::from("plugins");
         p.push(rel);
         return Some(p);
     }
@@ -522,9 +563,9 @@ fn extract_zip_to_runner(zip_path: &Path, runner_dir: &Path) -> Result<(PathBuf,
             continue;
         };
         let target = runner_dir.join(&target_rel);
-        // Never overwrite an existing user vise.toml when updating VISE.
+        // Never overwrite an existing user vise.ini/vise.toml when updating VISE.
         if is_vise_bundle
-            && target_rel == Path::new("vise.toml")
+            && (target_rel == Path::new("vise.ini") || target_rel == Path::new("vise.toml"))
             && target.is_file()
         {
             continue;
@@ -543,43 +584,44 @@ fn extract_zip_to_runner(zip_path: &Path, runner_dir: &Path) -> Result<(PathBuf,
 
     ensure!(
         !installed.is_empty(),
-        "No compatible GTA VI mod files (.asi, .dll, .luau, mods/, vise/) were found in this release archive"
+        "No compatible GTA VI mod files (.asi, .dll, .luau, mods/, plugins/, scripts/) were found in this release archive"
     );
 
     let destination = if is_vise_bundle {
         runner_dir.to_path_buf()
-    } else if installed.iter().all(|p| p.starts_with("vise/scripts/")) {
-        runner_dir.join("vise").join("scripts")
-    } else if installed.iter().all(|p| p.starts_with("vise/plugins/")) {
-        runner_dir.join("vise").join("plugins")
+    } else if installed.iter().all(|p| p.starts_with("scripts/")) {
+        runner_dir.join("scripts")
+    } else if installed.iter().all(|p| p.starts_with("plugins/")) {
+        runner_dir.join("plugins")
     } else {
         runner_dir.join("mods")
     };
     Ok((destination, installed))
 }
 
-pub fn install_mod(config: &Config, repo: &str, mod_name: &str) -> Result<InstallModResult> {
+pub async fn download_mod_to_temp(
+    repo: &str,
+) -> Result<(String, String, tempfile::TempDir, PathBuf)> {
     let (owner, name) = validate_repo(repo)?;
-    let exe = &config.paths.larp_exe;
-    let runner_dir = exe
-        .parent()
-        .filter(|p| p.is_absolute() && p.is_dir())
-        .context("Select the Helium Launcher core in Settings → Launcher → Folders first.")?;
-
-    let client = http_client()?;
+    let client = async_http_client(120)?;
     let release_url = format!("https://api.github.com/repos/{owner}/{name}/releases/latest");
     let resp = client
         .get(&release_url)
         .header("Accept", "application/vnd.github+json")
         .send()
+        .await
         .with_context(|| format!("Fetching latest GitHub release for {owner}/{name}"))?
         .error_for_status()
         .with_context(|| format!("GitHub release lookup failed for {owner}/{name}"))?;
-    let release: GhRelease = serde_json::from_reader(resp)
-        .context("Parsing GitHub release metadata")?;
+    let body = resp.bytes().await.context("Reading GitHub release JSON")?;
+    let release: GhRelease =
+        serde_json::from_slice(&body).context("Parsing GitHub release metadata")?;
 
     let asset = pick_asset(repo, &release.assets).with_context(|| {
-        format!("No Windows mod package (.zip/.asi/.dll/.luau) found in release {} of {owner}/{name}", release.tag_name)
+        format!(
+            "No Windows mod package (.zip/.asi/.dll/.luau) found in release {} of {owner}/{name}",
+            release.tag_name
+        )
     })?;
 
     ensure!(
@@ -590,6 +632,7 @@ pub fn install_mod(config: &Config, repo: &str, mod_name: &str) -> Result<Instal
     let mut response = client
         .get(&asset.browser_download_url)
         .send()
+        .await
         .with_context(|| format!("Downloading {}", asset.name))?
         .error_for_status()
         .with_context(|| format!("Download failed for {}", asset.name))?;
@@ -598,30 +641,48 @@ pub fn install_mod(config: &Config, repo: &str, mod_name: &str) -> Result<Instal
     let safe_asset_name = Path::new(&asset.name)
         .file_name()
         .and_then(|n| n.to_str())
-        .context("Invalid asset file name")?;
-    let tmp_file = tmp_dir.path().join(safe_asset_name);
+        .context("Invalid asset file name")?
+        .to_owned();
+    let tmp_file = tmp_dir.path().join(&safe_asset_name);
 
     {
         let mut out = File::create(&tmp_file)?;
         let mut total: u64 = 0;
-        let mut buf = [0u8; 64 * 1024];
-        loop {
-            let n = response.read(&mut buf)?;
-            if n == 0 {
-                break;
-            }
-            total += n as u64;
+        while let Some(chunk) = response
+            .chunk()
+            .await
+            .with_context(|| format!("Reading download stream for {safe_asset_name}"))?
+        {
+            total += chunk.len() as u64;
             ensure!(
                 total <= MAX_DOWNLOAD_BYTES,
                 "Mod download exceeded 256 MB safety limit"
             );
-            out.write_all(&buf[..n])?;
+            out.write_all(&chunk)?;
         }
     }
 
+    Ok((release.tag_name, safe_asset_name, tmp_dir, tmp_file))
+}
+
+pub fn apply_downloaded_mod(
+    config: &Config,
+    repo: &str,
+    mod_name: &str,
+    tag: String,
+    safe_asset_name: String,
+    tmp_file: &Path,
+) -> Result<InstallModResult> {
+    let (owner, name) = validate_repo(repo)?;
+    let exe = &config.paths.larp_exe;
+    let runner_dir = exe
+        .parent()
+        .filter(|p| p.is_absolute() && p.is_dir())
+        .context("Select the Helium Launcher core in Settings → Launcher → Folders first.")?;
+
     let lower = safe_asset_name.to_ascii_lowercase();
     let (destination, files_installed) = if lower.ends_with(".zip") {
-        extract_zip_to_runner(&tmp_file, runner_dir)?
+        extract_zip_to_runner(tmp_file, runner_dir)?
     } else {
         ensure!(
             !is_protected_core_file(&lower),
@@ -629,17 +690,17 @@ pub fn install_mod(config: &Config, repo: &str, mod_name: &str) -> Result<Instal
         );
         let vise_present = runner_dir.join("vise_core.dll").is_file();
         let target_dir = if lower.ends_with(".luau") || lower.ends_with(".lua") {
-            runner_dir.join("vise").join("scripts")
+            runner_dir.join("scripts")
         } else if lower.ends_with(".asi") && vise_present {
-            runner_dir.join("vise").join("plugins")
+            runner_dir.join("plugins")
         } else if lower.ends_with(".asi") || lower.ends_with(".dll") {
             runner_dir.join("mods")
         } else {
             bail!("Unsupported mod asset type: {safe_asset_name}");
         };
         fs::create_dir_all(&target_dir)?;
-        let dst = target_dir.join(safe_asset_name);
-        fs::copy(&tmp_file, &dst).with_context(|| format!("Installing {}", dst.display()))?;
+        let dst = target_dir.join(&safe_asset_name);
+        fs::copy(tmp_file, &dst).with_context(|| format!("Installing {}", dst.display()))?;
         let rel = dst
             .strip_prefix(runner_dir)
             .unwrap_or(&dst)
@@ -651,8 +712,8 @@ pub fn install_mod(config: &Config, repo: &str, mod_name: &str) -> Result<Instal
     Ok(InstallModResult {
         repo: format!("{owner}/{name}"),
         mod_name: mod_name.to_owned(),
-        tag: release.tag_name,
-        asset_name: safe_asset_name.to_owned(),
+        tag,
+        asset_name: safe_asset_name,
         destination,
         files_installed,
     })
@@ -720,19 +781,35 @@ mod tests {
         assert!(sanitize_rel_path("C:\\Windows\\evil.dll").is_none());
         assert_eq!(
             route_zip_entry(Path::new("nofilter.luau"), false, false),
-            Some(PathBuf::from("vise/scripts/nofilter.luau"))
+            Some(PathBuf::from("scripts/nofilter.luau"))
         );
         assert_eq!(
             route_zip_entry(Path::new("trainer.asi"), false, true),
-            Some(PathBuf::from("vise/plugins/trainer.asi"))
+            Some(PathBuf::from("plugins/trainer.asi"))
         );
         assert_eq!(
             route_zip_entry(Path::new("trainer.asi"), false, false),
             Some(PathBuf::from("mods/trainer.asi"))
         );
         assert_eq!(
+            route_zip_entry(Path::new("plugins/vise-menu.asi"), true, true),
+            Some(PathBuf::from("plugins/vise-menu.asi"))
+        );
+        assert_eq!(
+            route_zip_entry(Path::new("profiles/1.0.2.1.json"), true, true),
+            Some(PathBuf::from("profiles/1.0.2.1.json"))
+        );
+        assert_eq!(
             route_zip_entry(Path::new("SDL3.dll"), false, false),
             None
         );
+    }
+
+    #[test]
+    #[ignore]
+    fn live_portwatch_fetch_works() {
+        let resp = tauri::async_runtime::block_on(fetch_catalog()).expect("live fetch_catalog failed");
+        println!("LIVE PORTWATCH OK: total={} first={:?}", resp.total, resp.mods.first().map(|m| &m.name));
+        assert!(resp.total >= 30, "expected >= 30 mods, got {}", resp.total);
     }
 }

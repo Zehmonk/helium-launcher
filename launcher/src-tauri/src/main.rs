@@ -872,9 +872,8 @@ fn toggle_vise_item(state: State<'_, Launcher>, config: Config, kind: String, na
 
 #[tauri::command]
 async fn fetch_mod_catalog() -> Reply<mod_catalog::CatalogResponse> {
-    async_runtime::spawn_blocking(mod_catalog::fetch_catalog)
+    mod_catalog::fetch_catalog()
         .await
-        .map_err(|error| error.to_string())?
         .map_err(|error| format!("{error:#}"))
 }
 
@@ -885,9 +884,15 @@ async fn install_catalog_mod(
     repo: String,
     mod_name: String,
 ) -> Reply<mod_catalog::InstallModResult> {
+    let (tag, asset_name, _tmp_dir, tmp_file) = mod_catalog::download_mod_to_temp(&repo)
+        .await
+        .map_err(|error| format!("{error:#}"))?;
     let state = state.inner().clone();
     async_runtime::spawn_blocking(move || {
-        change_mod(&state, || mod_catalog::install_mod(&config, &repo, &mod_name))
+        let _keep_dir = _tmp_dir;
+        change_mod(&state, || {
+            mod_catalog::apply_downloaded_mod(&config, &repo, &mod_name, tag, asset_name, &tmp_file)
+        })
     })
     .await
     .map_err(|error| error.to_string())?

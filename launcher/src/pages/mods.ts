@@ -54,7 +54,7 @@ const CATEGORIES: [string, string][] = [
   ['fun', 'Gameplay'],
   ['graphics', 'Graphics'],
   ['fixes', 'Fixes'],
-  ['other', 'Other'],
+  ['other', 'Other mods'],
 ]
 
 function modsLocked(): boolean {
@@ -276,6 +276,9 @@ function renderModsPage(): string {
 }
 
 function wireModKeys(): void {
+  if (modsView === 'catalog' && !catalogData && !catalogLoading && !catalogError) {
+    void fetchCatalog(false)
+  }
   const search = el<HTMLInputElement>('mods-catalog-search')
   if (search) {
     search.oninput = () => {
