@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en" data-theme="helium">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Helium Launcher</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%2338bdf8'/%3E%3Cstop offset='100%25' stop-color='%23818cf8'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='%23070a12'/%3E%3Cellipse cx='32' cy='32' rx='22' ry='9' fill='none' stroke='url(%23g)' stroke-width='2.5' transform='rotate(-30 32 32)'/%3E%3Cellipse cx='32' cy='32' rx='22' ry='9' fill='none' stroke='url(%23g)' stroke-width='2.5' transform='rotate(30 32 32)'/%3E%3Ccircle cx='32' cy='32' r='6' fill='url(%23g)'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/boot-splash.css">
+</head>
+<body>
+  <div id="app"></div>
+  <div id="boot-splash" class="boot-splash" aria-hidden="true" data-tauri-drag-region>
+    <div class="boot-splash-lockup">
+      <svg class="boot-splash-mark" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="124" height="124" aria-hidden="true">
+        <defs>
+          <linearGradient id="helium-splash-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#38bdf8"/>
+            <stop offset="55%" stop-color="#60a5fa"/>
+            <stop offset="100%" stop-color="#818cf8"/>
+          </linearGradient>
+        </defs>
+        <g class="dawn-sky">
+          <rect x="8" y="8" width="112" height="112" rx="28" fill="#0c1220" stroke="url(#helium-splash-grad)" stroke-width="2.5" opacity="0.95"/>
+          <ellipse cx="64" cy="64" rx="44" ry="18" fill="none" stroke="url(#helium-splash-grad)" stroke-width="3" transform="rotate(-28 64 64)"/>
+          <ellipse cx="64" cy="64" rx="44" ry="18" fill="none" stroke="url(#helium-splash-grad)" stroke-width="3" opacity="0.85" transform="rotate(28 64 64)"/>
+          <circle cx="64" cy="64" r="13" fill="url(#helium-splash-grad)"/>
+          <text x="64" y="69" text-anchor="middle" fill="#04101a" font-family="system-ui, sans-serif" font-weight="900" font-size="13" letter-spacing="-0.02em">He</text>
+          <circle cx="101" cy="44" r="4.5" fill="#38bdf8"/>
+          <circle cx="27" cy="84" r="4.5" fill="#818cf8"/>
+        </g>
+      </svg>
+      <span class="boot-splash-word">HELIUM</span>
+      <span class="boot-splash-sub">LAUNCHER</span>
+    </div>
+  </div>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

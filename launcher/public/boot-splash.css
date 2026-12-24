@@ -1,0 +1,62 @@
+html, body {
+  margin: 0;
+  background: #070a12;
+}
+
+.boot-splash {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: grid;
+  place-items: center;
+  background:
+    radial-gradient(640px 420px at 22% 18%, rgba(56, 189, 248, 0.16), transparent 70%),
+    radial-gradient(560px 380px at 80% 82%, rgba(129, 140, 248, 0.14), transparent 70%),
+    linear-gradient(160deg, #0c1220, #070a12 62%);
+  opacity: 1;
+  transition: opacity 220ms ease, transform 220ms ease;
+}
+
+.boot-splash.is-leaving {
+  opacity: 0;
+  transform: scale(1.03);
+}
+
+.boot-splash-lockup {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  user-select: none;
+  pointer-events: none;
+}
+
+.boot-splash-mark {
+  display: block;
+  width: 124px;
+  height: 124px;
+  filter: drop-shadow(0 0 28px rgba(56, 189, 248, 0.32));
+}
+
+.boot-splash-word {
+  font: 900 32px/1 Archivo, system-ui, sans-serif;
+  letter-spacing: 0.22em;
+  background: linear-gradient(135deg, #f0f6ff 25%, #38bdf8 70%, #818cf8);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.boot-splash-sub {
+  font: 600 11px/1 system-ui, sans-serif;
+  letter-spacing: 0.42em;
+  color: rgba(154, 176, 207, 0.78);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .boot-splash:not(.is-playing) .dawn-sky,
+  .boot-splash:not(.is-playing) .boot-splash-word,
+  .boot-splash:not(.is-playing) .boot-splash-sub {
+    opacity: 0;
+  }
+}

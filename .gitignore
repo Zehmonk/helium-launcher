@@ -1,0 +1,22 @@
+# Build outputs & caches
+target/
+dist/
+node_modules/
+.pnpm-store/
+.tmp/
+.tools/
+
+# Logs & local runtime state
+*.log
+*.zip
+.vodka-install.lock
+RTX*MFG*.ini
+RTX*MFG*.json
+launcher-config.json
+launcher-window.json
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
