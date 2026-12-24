@@ -1,4 +1,4 @@
-# Helium Launcher v1.0.0
+# Helium Launcher v1.0.1
 
 **Helium Launcher** — лёгкий, оптимизированный лаунчер и рантайм для Windows x64 с интерфейсом **Obsidian Cyan Glass**, встроенным бенчмарком FPS, игровым оверлеем **HELIUM** и профилями производительности под видеокарты **NVIDIA RTX 3060 Ti / RTX 4060 / RTX 5060 (8 GB)** и **AMD Ryzen 5 5600 + 32 GB RAM**.
 
@@ -6,8 +6,11 @@
 
 ---
 
-## Основные возможности v1.0.0
+## Основные возможности v1.0.1
 
+- **Встроенные обновления с GitHub (`Zehmonk/helium-launcher`):**
+  - Проверка новых релизов, просмотр списка изменений, проверка целостности архива по `SHA256SUMS.txt` и установка обновления с перезапуском в один клик прямо из лаунчера (кнопка версии в нижней панели или **Настройки → Лаунчер → Версия Helium Launcher**).
+  - Также доступен выбор и откат на предыдущие версии (**Другие версии**).
 - **Оптимизация под 50+ FPS без Frame Generation (`frame_generation = off`):**
   - Встроенные профили в один клик: **`3060 Ti`**, **`4060`**, **`4060·32G` (Ryzen 5 5600 + 32 GB RAM)**, **`5060`** с двумя режимами — **`50+ Графика`** (чёткие текстуры `full`, `DLSS Balanced` preset K, высокое освещение/GI + снижение CPU draw calls) и **`60+ FPS`**.
   - Отключена постоянная запись декодированных `zlib`-данных `dstorage` на диск во время геймплея (`LARP_DSTORAGE_STORE_ZLIB=0`) — устраняет многосекундные фризы при езде, используя быстрый RAM-кэш (`LARP_INFLATE_CACHE_MB=256/512`).
@@ -25,7 +28,7 @@
 
 ## Быстрый старт (Windows x64)
 
-1. Скачай **`Helium-Launcher-v1.0.0-win64.zip`** из раздела [Releases](https://github.com/Zehmonk/helium-launcher/releases/latest) и сверь контрольную сумму по `SHA256SUMS.txt`.
+1. Скачай **`Helium-Launcher-win64.zip`** из раздела [Releases](https://github.com/Zehmonk/helium-launcher/releases/latest) и сверь контрольную сумму по `SHA256SUMS.txt`.
 2. Распакуй архив целиком в отдельную папку (например, `D:\HeliumLauncher`).
    > Важно: папка `shader-replace`, `D3D12` и `SDL3.dll` должны лежать рядом с `helium.exe` и `helium-launcher.exe`.
 3. Запусти `helium-launcher.exe`.
@@ -56,7 +59,7 @@ cargo build --release --bin helium-launcher
 ## Проверка контрольных сумм (PowerShell)
 
 ```powershell
-Get-FileHash .\Helium-Launcher-v1.0.0-win64.zip -Algorithm SHA256
+Get-FileHash .\Helium-Launcher-win64.zip -Algorithm SHA256
 ```
 
 Сравни хэш с файлом `SHA256SUMS.txt` из релиза.

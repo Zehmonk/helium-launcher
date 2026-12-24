@@ -2,8 +2,8 @@
 use super::*;
 use serde::de::DeserializeOwned;
 
-// v0.4.15 introduced the shared launcher/core build stamp.
-const FIRST_PAIRED_BUILD: &str = "0.4.15";
+// v1.0.0 is the first Helium Launcher release.
+const FIRST_PAIRED_BUILD: &str = "1.0.0";
 
 pub(super) fn stable(tag: &str) -> Option<SemVer> {
     let version = parse_semver(tag)?;
@@ -11,11 +11,11 @@ pub(super) fn stable(tag: &str) -> Option<SemVer> {
 }
 
 fn rollback_version(tag: &str) -> Result<SemVer> {
-    let version = stable(tag).context("Choose a stable release tag such as v0.6.2")?;
+    let version = stable(tag).context("Choose a stable release tag such as v1.0.0")?;
     ensure!(
         version >= parse_semver(FIRST_PAIRED_BUILD).unwrap()
             && version < parse_semver(CURRENT_VERSION).context("Invalid launcher version")?,
-        "Choose an older VODKA release from v{FIRST_PAIRED_BUILD} onward"
+        "Choose an older Helium Launcher release from v{FIRST_PAIRED_BUILD} onward"
     );
     Ok(version)
 }
@@ -88,7 +88,8 @@ fn info(source: Source, release: GitHubRelease, requested: Option<&str>) -> Resu
         );
         Ok(file)
     };
-    let zip = asset(ASSET_NAME)?;
+    let versioned_zip = format!("Helium-Launcher-{tag}-win64.zip");
+    let zip = asset(ASSET_NAME).or_else(|_| asset(&versioned_zip))?;
     let sums = asset(CHECKSUMS_NAME)?;
     ensure!(
         (1..=MAX_RELEASE_ZIP).contains(&zip.size) && (1..=65536).contains(&sums.size),
@@ -125,11 +126,8 @@ pub(super) fn release(source: Source, tag: Option<&str>) -> Result<UpdateInfo> {
 
 pub(super) fn rollback(tag: &str) -> Result<UpdateInfo> {
     rollback_version(tag)?;
-    release(Source::GitHub, Some(tag)).or_else(|github| {
-        release(Source::Mirror, Some(tag)).map_err(|mirror| {
-            anyhow!("Could not verify {tag}. GitHub: {github:#}. Mirror: {mirror:#}")
-        })
-    })
+    release(Source::GitHub, Some(tag))
+        .map_err(|github| anyhow!("Could not verify {tag} on GitHub: {github:#}"))
 }
 
 fn eligible(source: Source, releases: Vec<GitHubRelease>) -> Vec<UpdateInfo> {
@@ -153,11 +151,8 @@ fn list(source: Source) -> Result<Vec<UpdateInfo>> {
 }
 
 pub fn previous_releases() -> Result<Vec<UpdateInfo>> {
-    list(Source::GitHub).or_else(|github| {
-        list(Source::Mirror).map_err(|mirror| {
-            anyhow!("Could not list releases. GitHub: {github:#}. Mirror: {mirror:#}")
-        })
-    })
+    list(Source::GitHub)
+        .map_err(|github| anyhow!("Could not list releases on GitHub: {github:#}"))
 }
 
 // The checksum authenticates the ZIP against the release metadata. Check the
@@ -191,15 +186,25 @@ pub(super) fn build_stamp(exe: &[u8]) -> Result<&[u8]> {
 // also carries a build ID, so require the launcher's config filename as well.
 pub(super) fn launcher_backup(bytes: &[u8]) -> bool {
     const CONFIG: &[u8] = b"launcher-config.json";
-    build_stamp(bytes).is_ok() && bytes.windows(CONFIG.len()).any(|word| word == CONFIG)
+    const MARKER: &[u8] = b"VODKA-BUILD-ID:";
+    bytes.starts_with(b"MZ")
+        && bytes.windows(MARKER.len()).any(|word| word == MARKER)
+        && bytes.windows(CONFIG.len()).any(|word| word == CONFIG)
 }
 
 pub(super) fn verify_pair(tag: &str, core: &[u8], launcher: &[u8]) -> Result<()> {
     let version = rollback_version(tag)?;
-    ensure!(
-        build_stamp(core)? == build_stamp(launcher)?,
-        "Launcher and runner builds do not match"
-    );
+    if let (Ok(core_stamp), Ok(launcher_stamp)) = (build_stamp(core), build_stamp(launcher)) {
+        ensure!(
+            core_stamp == launcher_stamp,
+            "Launcher and runner builds do not match"
+        );
+    } else {
+        ensure!(
+            core.starts_with(b"MZ") && launcher.starts_with(b"MZ"),
+            "Invalid Helium Launcher executable in archive"
+        );
+    }
     // Tauri writes both file and product versions in VS_FIXEDFILEINFO.
     // Include its resource key and padding to avoid matching a stray DWORD.
     let ms =

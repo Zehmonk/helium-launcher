@@ -21,7 +21,7 @@ mod history;
 mod install;
 pub use history::previous_releases;
 
-pub const REPO: &str = "skuza-oss/vodka";
+pub const REPO: &str = "Zehmonk/helium-launcher";
 
 /// Read the release stamp without executing the configured runtime.
 pub(crate) fn installed_build_id(path: &Path) -> Option<String> {
@@ -58,19 +58,18 @@ impl Source {
 
     fn api(self) -> &'static str {
         match self {
-            Source::GitHub => "https://api.github.com/repos/skuza-oss/vodka/releases",
-            Source::Mirror => "https://git.gtahub.st/api/v1/repos/skuza/vodka/releases",
+            Source::GitHub => "https://api.github.com/repos/Zehmonk/helium-launcher/releases",
+            Source::Mirror => "https://api.github.com/repos/Zehmonk/helium-launcher/releases",
         }
     }
 
     fn page(self) -> String {
         match self {
-            Source::GitHub => format!("https://github.com/{REPO}/releases"),
-            Source::Mirror => "https://git.gtahub.st/skuza/vodka/releases".to_owned(),
+            Source::GitHub | Source::Mirror => format!("https://github.com/{REPO}/releases"),
         }
     }
 }
-pub const ASSET_NAME: &str = "vodka-win64.zip";
+pub const ASSET_NAME: &str = "Helium-Launcher-win64.zip";
 pub const CHECKSUMS_NAME: &str = "SHA256SUMS.txt";
 pub const CURRENT_VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -362,20 +361,9 @@ fn append_suffix(path: &Path, suffix: &str) -> PathBuf {
     PathBuf::from(os)
 }
 
-/// Helium Launcher is a standalone optimized fork; do not replace it with upstream VODKA releases.
+/// Check GitHub (`Zehmonk/helium-launcher`) for the latest stable Helium Launcher release.
 pub fn check() -> Result<UpdateInfo> {
-    Ok(UpdateInfo {
-        current_version: CURRENT_VERSION.to_owned(),
-        latest_version: CURRENT_VERSION.to_owned(),
-        update_available: false,
-        release_name: format!("Helium Launcher v{CURRENT_VERSION} (Local Build)"),
-        release_url: String::new(),
-        notes: "Automatic updates are disabled so your Helium Launcher optimized binaries are never overwritten.".to_owned(),
-        asset_url: None,
-        asset_size: None,
-        checksums_url: None,
-        source: "Helium Local".to_owned(),
-    })
+    check_source(Source::GitHub)
 }
 
 fn check_source(source: Source) -> Result<UpdateInfo> {
@@ -435,7 +423,8 @@ fn download_verified_zip(
     let asset_url = info
         .asset_url
         .as_deref()
-        .context("Release is missing vodka-win64.zip")?;
+        .context("Release is missing the Helium Launcher archive")?;
+    let asset_filename = asset_url.rsplit('/').next().unwrap_or(ASSET_NAME);
     ensure!(
         allowed_update_url(asset_url),
         "Refusing download from an unknown host"
@@ -465,8 +454,9 @@ fn download_verified_zip(
         sums_resp.status()
     );
     let sums_text = history::response_text(sums_resp, 64 * 1024).context("Reading SHA256SUMS.txt")?;
-    let expected_hash = parse_checksum(&sums_text, ASSET_NAME)
-        .with_context(|| format!("SHA256SUMS.txt did not contain a SHA-256 entry for {ASSET_NAME}"))?;
+    let expected_hash = parse_checksum(&sums_text, asset_filename)
+        .or_else(|| parse_checksum(&sums_text, ASSET_NAME))
+        .with_context(|| format!("SHA256SUMS.txt did not contain a SHA-256 entry for {asset_filename}"))?;
 
     emit_progress(
         app,
@@ -476,7 +466,7 @@ fn download_verified_zip(
         info.asset_size,
     );
     let mut response = retry_interrupted_get(|| client.get(asset_url).send())
-        .context("Downloading vodka-win64.zip")?;
+        .with_context(|| format!("Downloading {asset_filename}"))?;
     ensure!(
         response.status().is_success(),
         "Update download returned HTTP {}",
@@ -599,10 +589,31 @@ fn allowed_release_entry(raw: &str) -> Option<PathBuf> {
     let second = iter.next();
     match (first, second) {
         (
-            "vodka.exe" | "larp.exe" | "vodka-launcher.exe" | "LICENSE" | "README.md"
+            "helium.exe" | "helium-launcher.exe" | "helium.ico" | "SDL3.dll" | "sdl3-license.txt"
+            | "vodka.exe" | "larp.exe" | "vodka-launcher.exe" | "LICENSE" | "README.md"
             | "CHANGELOG.md",
             None,
         ) => Some(clean),
+        ("profiles", Some(file))
+            if iter.next().is_none()
+                && file
+                    .as_os_str()
+                    .to_str()
+                    .is_some_and(|n| n.ends_with(".json") && !n.starts_with('.')) =>
+        {
+            Some(clean)
+        }
+        ("D3D12", Some(file))
+            if iter.next().is_none()
+                && file.as_os_str().to_str().is_some_and(|n| {
+                    n.eq_ignore_ascii_case("D3D12Core.dll")
+                        || n.eq_ignore_ascii_case("d3d12SDKLayers.dll")
+                        || n.eq_ignore_ascii_case("D3D12Core.pdb")
+                        || n.eq_ignore_ascii_case("d3d12SDKLayers.pdb")
+                }) =>
+        {
+            Some(clean)
+        }
         ("linux", Some(file))
             if iter.next().is_none()
                 && matches!(file.as_os_str().to_str()?, "setup.sh" | "run.sh" | "common.sh" | "README.md") =>
@@ -899,12 +910,19 @@ fn download_with_fallback<T>(
     }
 }
 
-/// Resolve the selected tag again. Only the official release hosts determine what to install.
+/// Resolve the selected tag again. Only the official release host determines what to install.
 pub fn install_and_restart(app: &AppHandle, base: &Path, core_exe: &Path, version: Option<&str>) -> Result<UpdateInfo> {
-    if version.is_none() {
-        bail!("Helium Launcher v{CURRENT_VERSION}: automatic updates are disabled to protect your optimized helium.exe build.");
-    }
-    let info = history::rollback(version.unwrap())?;
+    let info = match version {
+        Some(tag) => history::rollback(tag)?,
+        None => {
+            let latest = check()?;
+            ensure!(
+                latest.update_available,
+                "Already up to date (v{CURRENT_VERSION})"
+            );
+            latest
+        }
+    };
 
     let current_exe = std::env::current_exe().context("Locating current launcher executable")?;
     let target = UpdateTarget {
@@ -916,13 +934,10 @@ pub fn install_and_restart(app: &AppHandle, base: &Path, core_exe: &Path, versio
     let install_dir = target.root()?;
 
     let client = http_client(Duration::from_secs(300))?;
-    let download = |info: &UpdateInfo| -> Result<(install::Package, BTreeSet<PathBuf>)> {
-        let temp = download_verified_zip(app, &client, info, &install_dir)?;
-        let shaders = shader_inventory(temp.reopen()?)?;
-        let archive = temp.reopen().context("Reopening downloaded update archive")?;
-        Ok((install::unpack(archive, version)?, shaders))
-    };
-    let (info, (package, shaders)) = download_with_fallback(info, download)?;
+    let temp = download_verified_zip(app, &client, &info, &install_dir)?;
+    let shaders = shader_inventory(temp.reopen()?)?;
+    let archive = temp.reopen().context("Reopening downloaded update archive")?;
+    let package = install::unpack(archive, version)?;
 
     let transaction = begin_file_transaction()?;
     emit_progress(
