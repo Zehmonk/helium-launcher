@@ -714,13 +714,11 @@ async function runAction(name: string, triggerBtn?: HTMLButtonElement): Promise<
     return
   }
   if (name.startsWith('profile-')) return runProfileAction(name)
+  if (name.startsWith('mods-')) {
+    await runModAction(name, triggerBtn)
+    return
+  }
   switch (name) {
-    case 'mods-refresh':
-    case 'mods-open':
-    case 'mods-clear':
-    case 'mods-browse':
-      await runModAction(name, triggerBtn)
-      break
     case 'dismiss-shader-result':
       state.shaderResult = undefined
       updateShaderDrawer()
@@ -1050,7 +1048,7 @@ function mountShell(): void {
       </div>
 
       <header class="top" data-tauri-drag-region>
-        <div class="brand" data-tauri-drag-region>${brandMark}<b data-tauri-drag-region>HELIUM</b><span class="helium-ver-badge" data-tauri-drag-region>${esc(state.boot?.appVersion || '1.3.2')}</span></div>
+        <div class="brand" data-tauri-drag-region>${brandMark}<b data-tauri-drag-region>HELIUM</b><span class="helium-ver-badge" data-tauri-drag-region>${esc(state.boot?.appVersion || '1.4.0')}</span></div>
         <nav class="nav" role="tablist" aria-label="${tx('Primary views')}">
           <span class="slab"></span>
           ${primary.map(id => `<button class="nv" id="tab-${id}" role="tab" data-tab="${id}" aria-controls="pane"

@@ -8,6 +8,7 @@ mod diagnostics;
 mod first_run;
 mod hardware;
 mod instance;
+mod mod_catalog;
 mod mods;
 mod pcsetup;
 mod platform;
@@ -870,6 +871,29 @@ fn toggle_vise_item(state: State<'_, Launcher>, config: Config, kind: String, na
 }
 
 #[tauri::command]
+async fn fetch_mod_catalog() -> Reply<mod_catalog::CatalogResponse> {
+    async_runtime::spawn_blocking(mod_catalog::fetch_catalog)
+        .await
+        .map_err(|error| error.to_string())?
+        .map_err(|error| format!("{error:#}"))
+}
+
+#[tauri::command]
+async fn install_catalog_mod(
+    state: State<'_, Launcher>,
+    config: Config,
+    repo: String,
+    mod_name: String,
+) -> Reply<mod_catalog::InstallModResult> {
+    let state = state.inner().clone();
+    async_runtime::spawn_blocking(move || {
+        change_mod(&state, || mod_catalog::install_mod(&config, &repo, &mod_name))
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
 fn open_mods_folder(state: State<'_, Launcher>, config: Config, kind: String) -> Reply<()> {
     let dir = {
         let _settings = settings_write(&state.settings_io)?;
@@ -1035,6 +1059,8 @@ fn main() {
             open_mods_folder,
             toggle_vise,
             toggle_vise_item,
+            fetch_mod_catalog,
+            install_catalog_mod,
             open_link,
             pc_checks,
             pc_fix,
