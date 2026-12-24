@@ -8,6 +8,7 @@ import { checkForUpdates, dismissUpdate, drawUpdateUi, guardRepeat, positionUpda
 import { icons, pathsReady } from './controls'
 import { flashCopied, renderNotice, setNotice, updateSyncPill } from './feedback'
 import { setLanguage, t } from './i18n'
+import { applyPcBuild, buildsPage } from './pages/builds'
 import { updateCrashCard } from './pages/crash-card'
 import { refreshBindings } from './pages/keybinds'
 import { logsPage, renderLogActions, runLogAction } from './pages/logs'
@@ -70,6 +71,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window'
 const pages: Record<Tab, { label: string; icon: string; page: Page }> = {
   Play: { label: 'Play', icon: icons.play, page: playPage },
   Settings: { label: 'Settings', icon: icons.settings, page: settingsPage },
+  Builds: { label: 'Builds', icon: icons.builds, page: buildsPage },
   Saves: { label: 'Saves', icon: icons.folder, page: savesPage },
   Mods: { label: 'Mods', icon: icons.mods, page: modsPage },
   System: { label: 'System', icon: icons.setup, page: systemPage },
@@ -149,6 +151,8 @@ function getTopbarSubtitle(): string {
       }
       return state.settingsTab === 'advanced' && !state.search && !state.changedOnly
         ? t('For troubleshooting and testing. The defaults are best for most players.') : ''
+    case 'Builds':
+      return t('10 popular PC configurations with tuned graphics, VRAM and Frame Generation presets in one click.')
     case 'Mods':
       return t('Changes apply the next time you play.')
     case 'Saves':
@@ -402,7 +406,7 @@ function applyTokenColorChange(tokenKey: string, hexValue: string, fromCoreAccen
   scheduleColorSave()
 }
 
-const primary: Tab[] = ['Settings', 'Saves', 'Mods', 'System']
+const primary: Tab[] = ['Settings', 'Builds', 'Saves', 'Mods', 'System']
 const subTabs: Partial<Record<Tab, string[]>> = {
   System: ['Health', 'Runtimes', 'Logs'],
 }
@@ -608,6 +612,7 @@ function normalizeTab(value: string): Tab {
     case 'Play':
     case 'Settings':
     case 'Saves':
+    case 'Builds':
     case 'Mods':
     case 'System':
     case 'Logs': return value
@@ -831,6 +836,12 @@ async function runAction(name: string, triggerBtn?: HTMLButtonElement): Promise<
       }
       break
     }
+    case 'apply-pc-build': {
+      const id = triggerBtn?.dataset.buildId
+      const nativeOnly = triggerBtn?.dataset.buildNative === '1'
+      if (id) applyPcBuild(id, nativeOnly)
+      break
+    }
     case 'fps-toggle-drawer': {
       state.fpsDrawerOpen = !state.fpsDrawerOpen
       const card = el('helium-fps-card')
@@ -1039,7 +1050,7 @@ function mountShell(): void {
       </div>
 
       <header class="top" data-tauri-drag-region>
-        <div class="brand" data-tauri-drag-region>${brandMark}<b data-tauri-drag-region>HELIUM</b><span class="helium-ver-badge" data-tauri-drag-region>${esc(state.boot?.appVersion || '1.3.0')}</span></div>
+        <div class="brand" data-tauri-drag-region>${brandMark}<b data-tauri-drag-region>HELIUM</b><span class="helium-ver-badge" data-tauri-drag-region>${esc(state.boot?.appVersion || '1.3.1')}</span></div>
         <nav class="nav" role="tablist" aria-label="${tx('Primary views')}">
           <span class="slab"></span>
           ${primary.map(id => `<button class="nv" id="tab-${id}" role="tab" data-tab="${id}" aria-controls="pane"

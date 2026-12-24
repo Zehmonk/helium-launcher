@@ -27,6 +27,23 @@
 
 ---
 
+## Вкладка «Сборки» (10 популярных сборок ПК в 1 клик)
+
+Во вкладке **Сборки** собраны **10 популярных конфигураций ПК** с автоопределением вашего железа (`★ Ваш ПК`) и двумя кнопками на каждой карточке (**`Применить`** с оптимальным аппаратным FG 2× и **`Без FG`** для чистого нативного режима):
+
+1. `RTX 3060 Ti 8 GB + Core i5-12400F · 16 GB RAM` (`DLSS INT8 FG 2×` + `16 GB RAM Guard`)
+2. `RTX 4060 8 GB + Ryzen 5 5600 · 32 GB RAM` (`Нативный DLSS FG 2×` + `8 GB DS Cache`)
+3. `RTX 4060 8 GB + Core i5-12400F · 16 GB RAM` (`Нативный DLSS FG 2×` + `16 GB RAM Guard`)
+4. `RTX 3060 12 GB + Core i5-12400F · 16 GB RAM` (`Series X` + `DLSS INT8 FG 2×`)
+5. `RTX 5060 8 GB GDDR7 + Ryzen 5 7500F · 32 GB RAM` (`DLSS Quality` + `DLSS FG 2×`)
+6. `RTX 4060 Ti + Ryzen 5 7500F · 32 GB RAM` (`DLSS Quality` + `DLSS FG 2×`)
+7. `RTX 4070 / Super 12 GB + Ryzen 5 7500F · 32 GB RAM` (`Series X` · High графика)
+8. `RTX 5070 / 4070 Ti Super + Ryzen 7 7800X3D · 32 GB RAM` (`Series X` · `16T Submit-Ahead + Async Close`)
+9. `RTX 4080 Super / 5080 / 4090 + Ryzen 7 9800X3D · 32–64 GB RAM` (`Series X Ultra` · 100% дальность)
+10. `Radeon RX 6600 / 7600 / 6700 XT + Ryzen 5 5600 · 16 GB RAM` (`FSR Balanced` + `FSR FG 2×`)
+
+---
+
 ## Режимы и аппаратные профили в один клик
 
 В верхней панели **Настройки → Графика** выберите свою видеокарту и один из **3 режимов**:
