@@ -16,11 +16,11 @@ use zip::ZipArchive;
 use crate::config::Config;
 
 const CATALOG_SOURCES: &[(&str, u64)] = &[
-    ("https://portwatch-vi.xyz/data/mods.json", 3),
-    ("https://raw.githubusercontent.com/Zehmonk/helium-launcher/main/mods-catalog.json", 12),
+    ("https://raw.githubusercontent.com/Zehmonk/helium-launcher/main/mods-catalog.json", 10),
+    ("https://portwatch-vi.xyz/data/mods.json", 5),
     ("https://raw.githubusercontent.com/4lwayz/portwatch-vi/main/data/mods.json", 12),
 ];
-const USER_AGENT: &str = "Helium-Launcher/1.4.1";
+const USER_AGENT: &str = "Helium-Launcher/1.4.2";
 const MAX_DOWNLOAD_BYTES: u64 = 256 * 1024 * 1024;
 const MAX_EXTRACT_FILES: usize = 512;
 
@@ -32,6 +32,7 @@ pub struct CatalogMod {
     pub repo: String,
     pub category: String,
     pub description: String,
+    pub description_ru: Option<String>,
     pub stars: u64,
     pub likes: u64,
     pub tag: Option<String>,
@@ -71,6 +72,8 @@ struct RawMod {
     name: String,
     repo: Option<String>,
     category: Option<String>,
+    #[serde(default, rename = "descriptionRu")]
+    description_ru: Option<String>,
     #[serde(default)]
     likes: Option<u64>,
     #[serde(default)]
@@ -222,6 +225,10 @@ pub async fn fetch_catalog() -> Result<CatalogResponse> {
             .unwrap_or("")
             .trim()
             .to_owned();
+        let description_ru = item
+            .description_ru
+            .map(|s| s.trim().to_owned())
+            .filter(|s| !s.is_empty());
         let stars = gh.as_ref().and_then(|g| g.stars).unwrap_or(0);
         let likes = item.likes.unwrap_or(0);
         let updated_at = gh.as_ref().and_then(|g| g.pushed_at.clone());
@@ -232,6 +239,7 @@ pub async fn fetch_catalog() -> Result<CatalogResponse> {
             repo,
             category,
             description,
+            description_ru,
             stars,
             likes,
             tag,

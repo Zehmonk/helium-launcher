@@ -1,6 +1,6 @@
 import { icons } from '../controls'
 import { setNotice } from '../feedback'
-import { t } from '../i18n'
+import { getLanguage, t } from '../i18n'
 import { renderMods, type ModChange, type ModList } from '../mods'
 import { saveConfig } from '../persistence'
 import { el, isBusyProcess, tx } from '../render'
@@ -16,6 +16,7 @@ interface CatalogMod {
   repo: string
   category: string
   description: string
+  descriptionRu: string | null
   stars: number
   likes: number
   tag: string | null
@@ -168,6 +169,11 @@ function categoryLabel(cat: string): string {
   return found ? t(found[1]) : cat
 }
 
+function modDescription(mod: CatalogMod): string {
+  if (getLanguage() === 'ru' && mod.descriptionRu?.trim()) return mod.descriptionRu
+  return mod.description || t('Open-source GTA VI mod on GitHub.')
+}
+
 function filteredCatalogMods(): CatalogMod[] {
   const list = catalogData?.mods ?? []
   const q = catalogSearch.trim().toLowerCase()
@@ -177,6 +183,7 @@ function filteredCatalogMods(): CatalogMod[] {
     return mod.name.toLowerCase().includes(q)
       || mod.repo.toLowerCase().includes(q)
       || mod.description.toLowerCase().includes(q)
+      || (mod.descriptionRu?.toLowerCase().includes(q) ?? false)
   })
 }
 
@@ -213,9 +220,9 @@ function renderCatalogCards(): string {
           <span class="mod-cat-cat">${esc(categoryLabel(mod.category))}</span>
           <span class="mod-cat-repo">${esc(mod.repo)}</span>
         </div>
-        <p class="mod-cat-desc">${esc(mod.description || t('Open-source GTA VI mod on GitHub.'))}</p>
+        <p class="mod-cat-desc">${esc(modDescription(mod))}</p>
         <footer class="mod-cat-foot">
-          <button type="button" class="btn sm ghost" data-action="mods-catalog-open" data-url="${esc(mod.url)}">GitHub</button>
+          <button type="button" class="btn sm ghost" data-action="mods-catalog-open" data-url="${esc(mod.url)}">${tx('GitHub page')}</button>
           <button type="button" class="btn sm ${isInstalled ? '' : 'primary'}" data-action="mods-catalog-install"
             data-repo="${esc(mod.repo)}" data-name="${esc(mod.name)}"${locked ? ' disabled' : ''}>
             ${isInstalling ? tx('Installing…') : isInstalled ? `${tx('Reinstall')} ✓` : `${icons.download}${tx('Install')}`}
