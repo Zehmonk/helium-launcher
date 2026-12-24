@@ -20,7 +20,7 @@ const CATALOG_SOURCES: &[(&str, u64)] = &[
     ("https://portwatch-vi.xyz/data/mods.json", 5),
     ("https://raw.githubusercontent.com/4lwayz/portwatch-vi/main/data/mods.json", 12),
 ];
-const USER_AGENT: &str = "Helium-Launcher/1.4.2";
+const USER_AGENT: &str = "Helium-Launcher/2.0.0";
 const MAX_DOWNLOAD_BYTES: u64 = 256 * 1024 * 1024;
 const MAX_EXTRACT_FILES: usize = 512;
 

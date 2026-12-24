@@ -108,6 +108,17 @@ pub(super) const MANAGED_LARP_ENV_KEYS: &[&str] = &[
     "LARP_REFLEX_CPU_SLEEP",
     "LARP_SL_REFLEX_SLEEP",
     "LARP_SUBMIT_AHEAD",
+    "LARP_SEND_AS_PREPARED",
+    "LARP_THIN_THREADS",
+    "LARP_RECORD_PRIORITY",
+    "LARP_MMCSS_RELAY",
+    "LARP_OPT_FEED_UNLOCKED",
+    "LARP_SHED_DXIL",
+    "LARP_DRIVER_CACHE_TRIM",
+    "LARP_PIPELINE_BLOBS_MEMORY_MB",
+    "LARP_ARENA_KEEP",
+    "LARP_DSTORAGE_ZLIB_CAP_MB",
+    "LARP_FRAME_WARP",
     "LARP_OPT_RELEASE_HELD",
     "LARP_OPT_VIEW_MIRROR",
     "LARP_COPY_SLAB_BUDGET",
@@ -573,10 +584,16 @@ fn build_for_adapter(
     };
     child.env("HELIUM_GPU_PROFILE", env_gpu_profile);
     if kind == Kind::Play && helium_profile != "off" {
-        // Visually verified, zero-flicker optimizations only. Experimental opt-in flags
-        // (CBV_SCRATCH_REUSE, POOL_PACK, INDIRECT_ADAPTIVE_SPLIT, SHARPEN_RCAS_TILE,
-        // COPY_SLAB_BINS) are intentionally left off to prevent flickering and RAM bloat.
+        // Overdrive Engine v2.0.0: visually verified, zero-flicker CPU & RAM optimizations.
+        // Experimental opt-in flags (CBV_SCRATCH_REUSE, POOL_PACK, INDIRECT_ADAPTIVE_SPLIT,
+        // SHARPEN_RCAS_TILE, COPY_SLAB_BINS, ASYNC_CLOSE) remain intentionally off.
         for (key, val) in [
+            ("LARP_SUBMIT_AHEAD", "1"),
+            ("LARP_RECORD_PRIORITY", "1"),
+            ("LARP_MMCSS_RELAY", "1"),
+            ("LARP_OPT_FEED_UNLOCKED", "0"),
+            ("LARP_SHED_DXIL", "1"),
+            ("LARP_DRIVER_CACHE_TRIM", "1"),
             ("LARP_OPT_RELEASE_HELD", "1"),
             ("LARP_OPT_VIEW_MIRROR", "1"),
             ("LARP_FRAME_CATCH_UP", "1"),
@@ -601,7 +618,7 @@ fn build_for_adapter(
             let mb = if has_high_ram {
                 "512"
             } else if is_tight_ram {
-                "128"
+                "96"
             } else {
                 "256"
             };
@@ -609,26 +626,35 @@ fn build_for_adapter(
         }
         if is_tight_ram {
             for (key, val) in [
-                ("LARP_HOST_RAM_FLOOR_MB", "1536"),
+                ("LARP_HOST_RAM_FLOOR_MB", "2048"),
                 ("LARP_IDLE_INDIRECT_CAP_MB", "16"),
-                ("LARP_KEEP_MIN_FREE_MB", "2048"),
+                ("LARP_KEEP_MIN_FREE_MB", "2560"),
+                ("LARP_PIPELINE_BLOBS_MEMORY_MB", "128"),
+                ("LARP_ARENA_KEEP", "1"),
+                ("LARP_DSTORAGE_ZLIB_CAP_MB", "2048"),
             ] {
                 if ctx.inherited(key).is_none() {
                     child.env(key, val);
                 }
             }
         }
-        // Submit-ahead and async command-list close help 16T+ / 24GB+ CPUs; on 6C/12T + 16GB
-        // they starve subrender/thin threads and bloat commit RAM, so keep direct submit there.
-        if has_high_ram && logical_threads >= 16 {
+        // On 6C/12T CPUs (i5-12400F, R5 5600, R5 7500F), cap thin translators to 4 and
+        // turn off send-as-prepared batch splitting since LARP_SUBMIT_AHEAD=1 already
+        // decouples command submission from the render thread.
+        if logical_threads <= 12 {
             for (key, val) in [
-                ("LARP_SUBMIT_AHEAD", "1"),
-                ("LARP_DEFER_CLOSE", "1"),
-                ("LARP_ASYNC_CLOSE", "1"),
+                ("LARP_THIN_THREADS", "4"),
+                ("LARP_SEND_AS_PREPARED", "0"),
             ] {
                 if ctx.inherited(key).is_none() {
                     child.env(key, val);
                 }
+            }
+        }
+        // Defer-close helps 16T+ / 24GB+ CPUs; LARP_ASYNC_CLOSE stays off per ENG-0004.
+        if has_high_ram && logical_threads >= 16 {
+            if ctx.inherited("LARP_DEFER_CLOSE").is_none() {
+                child.env("LARP_DEFER_CLOSE", "1");
             }
         }
         if has_high_ram
