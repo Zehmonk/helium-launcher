@@ -10,21 +10,20 @@
 
 **Helium Launcher** — оптимизированный лаунчер (`helium-launcher.exe`) и ядро (`helium.exe`) для Windows x64 с интерфейсом **Obsidian Cyan Glass**, встроенным FPS-бенчмарком, игровым оверлеем **HELIUM (F9 / F10)** и автоматическим обновлением с GitHub.
 
-Проект заточен под массовые ПК с **8 ГБ видеопамяти** (**RTX 3060 Ti / RTX 4060 / RTX 5060**) и **16–32 ГБ ОЗУ** (**Core i5-12400F / Ryzen 5 5600** и выше). Главная цель версии **v1.2** — убрать своппинг на 16 ГБ ОЗУ, снизить нагрузку на процессор в тяжёлых сценах и интерьерах (draw calls) и дать честный выбор между максимальным нативным FPS, балансом картинки и плавным нативным `FSR Frame Gen 2×`.
+Проект настроен под видеокарты с **8 ГБ видеопамяти** (**RTX 3060 Ti / RTX 4060 / RTX 5060**) и ПК с **16–32 ГБ ОЗУ** (**Core i5-12400F / Ryzen 5 5600** и выше). В версии **v1.3** полностью устранены мерцания картинки, убран своппинг на 16 ГБ ОЗУ и добавлена автоматическая настройка аппаратного **DLSS Frame Generation 2×** (через **DLSS INT8 / `dlssg_sm86.dll`** на RTX 3060 Ti и нативный Streamline DLSS-G на RTX 4060 / 5060 — без `MFG Unlocker`).
 
 ---
 
-## Что оптимизировано в Helium v1.2
+## Что оптимизировано в Helium v1.3
 
-| Подсистема | Изменение в Helium v1.2 | Практический эффект |
+| Подсистема | Изменение в Helium v1.3 | Практический эффект |
 | :--- | :--- | :--- |
-| **16 GB RAM Guard** | `LARP_HOST_RAM_FLOOR_MB=1536`, `LARP_INFLATE_CACHE_MB=128`, `LARP_IDLE_INDIRECT_CAP_MB=16` на системах `≤18 ГБ` ОЗУ | Не даёт процессу раздувать commit-память в файл подкачки Windows и убирает многосекундные фризы (`1–6 с`) на ПК с 16 ГБ ОЗУ |
-| **Защита 6-ядерных CPU от контеншена** | Отключены `LARP_DEFER_CLOSE`, `LARP_ASYNC_CLOSE` (только для `≥24 ГБ` и `≥16` потоков), `LARP_OBJECT_DIRECT` и `SUBRENDER_BOOST_PRIORITY=highest` | Убирает взаимную блокировку потоков записи и голодание основного потока отправки кадров на 6C/12T процессорах |
-| **Снижение CPU draw calls в интерьерах и городе** | Отсечение мелкой геометрии (`small_cull_threshold`), выключение тяжёлых CPU-проходов теней (`directional_screen_space`, `world_height`, `shadow_alpha`), `water_reflection_ssr=off`, `map_msaa=off`, упрощённые LOD/пропы/толпа | Сокращает число вызовов отрисовки на кадр там, где упор идёт в процессор, а видеокарта простаивает |
-| **Стриминг без дисковых лагов** | `LARP_DSTORAGE_STORE_ZLIB=0` + настраиваемый RAM-кэш `libdeflate` (`128 / 256 / 512 МБ` по объёму ОЗУ) | Отключает фоновую запись распакованного `zlib` на SSD во время быстрой езды |
-| **Адаптивный `ExecuteIndirect` и упаковка VRAM** | `LARP_INDIRECT_ADAPTIVE_SPLIT=1`, `LARP_CBV_SCRATCH_REUSE=1`, `LARP_POOL_PACK=1` | Убирает лишние пустые `ExecuteIndirect`-диспатчи и компактнее упаковывает `AliasPool` на 8 ГБ видеокартах |
-| **Чёткость без расхода VRAM** | `HELIUM_ANISOTROPY_16X=1` + `LARP_SHARPEN_RCAS_TILE=1` | Поднимает анизотропную фильтрацию динамических сэмплеров с `4x` до **`16x`** и включает быстрый `10×10` HDR RCAS |
-| **Сборка ядра `helium.exe`** | `target-cpu=x86-64-v3` (AVX2 / FMA / BMI2) + `Fat LTO` + `codegen-units=1` | Оптимизированный машинный код всего рантайма + полное переименование заголовка окна и оверлея в **HELIUM** |
+| **Ноль мерцаний (Clean Visual Gate)** | Отключены все неподтверждённые экспериментальные флаги (`LARP_CBV_SCRATCH_REUSE`, `LARP_POOL_PACK`, `LARP_INDIRECT_ADAPTIVE_SPLIT`, `LARP_SHARPEN_RCAS_TILE`) и проблемный `vrs_enabled=on` | Полностью убирает мерцание геометрии, теней и освещения |
+| **Усиленный 16 GB RAM Guard** | `LARP_HOST_RAM_FLOOR_MB=1536`, `LARP_KEEP_MIN_FREE_MB=2048`, `LARP_INFLATE_CACHE_MB=128`, `LARP_IDLE_INDIRECT_CAP_MB=16`, убрано раздувание copy-slab (`LARP_COPY_SLAB_BINS`) | Убирает рост commit-памяти и многосекундные фризы от файла подкачки Windows на 16 ГБ ОЗУ |
+| **Защита 6-ядерных CPU (`≤12T`)** | `LARP_SUBMIT_AHEAD`, `LARP_DEFER_CLOSE` и `LARP_ASYNC_CLOSE` включаются только на `≥16` потоках и `≥24 ГБ` ОЗУ; на 6C/12T работает прямой submit без голодания потоков рендера | Убирает просадки и длинные ожидания на `Present()` и `thin_wait` |
+| **Аппаратный DLSS Frame Gen 2× без MFG Unlocker** | На **RTX 3060 Ti (Ampere SM86)** режим `Плавный 2×` включает **`dlssInt8=auto-performance`** (`dlssg_sm86.dll`) + `DLSS FG 2×`; на **RTX 4060 / 5060** — нативный Streamline `DLSS FG 2×` | Использует простаивающие тензорные ядра GPU при упоре в 6-ядерный CPU, удваивая плавность картинки при хорошей графике |
+| **Стриминг и чёткость без расхода VRAM** | `LARP_DSTORAGE_STORE_ZLIB=0`, `HELIUM_ANISOTROPY_16X=1`, `LARP_OPT_RELEASE_HELD=1`, `LARP_OPT_VIEW_MIRROR=1`, `LARP_FRAME_CATCH_UP=1` | Убирает дисковые лаги при езде и поднимает анизотропную фильтрацию до `16x` без артефактов |
+| **Сборка ядра `helium.exe`** | `target-cpu=x86-64-v3` (AVX2 / FMA / BMI2) + `Fat LTO` + `codegen-units=1` | Максимальная инлайн-оптимизация рантайма и чистый брендинг **HELIUM** в окне и оверлее |
 
 ---
 
@@ -32,18 +31,16 @@
 
 В верхней панели **Настройки → Графика** выберите свою видеокарту и один из **3 режимов**:
 
-- **`Макс FPS`** — максимальная нативная производительность **без генерации кадров**: агрессивное сокращение CPU draw calls (дальность/LOD/мелкие пропы/трава/толпа/тени), текстуры `Full`, `DLSS Performance`.
-- **`Баланс`** — более чёткая нативная картинка **без генерации кадров**: сохраняет качественное освещение/текстуры и отключает самые тяжёлые для CPU фоновые проходы.
-- **`Плавный 2×`** — нативный **`FSR Frame Generation 2×`** (без нестабильного `MFG Unlocker`) поверх оптимизированной CPU-базы для плавной картинки на 6-ядерных процессорах.
+- **`Плавный 2×`** *(рекомендуется)* — хорошая графика (`Full` текстуры, `16× AF`, `DLSS Balanced`, освещение и GI `High`, тени/отражения/вода `Medium`, дальность `70%`, толпа/трафик `50%`, без мерцаний) + аппаратный **DLSS Frame Generation 2×** (через **DLSS INT8** на RTX 3060 Ti или нативный **DLSS-G** на RTX 4060 / 5060, без `MFG Unlocker`).
+- **`Баланс`** — та же чёткая и чистая картинка **без генерации кадров** (`draw_scale 60%`, `crowd/traffic 40%`).
+- **`Макс FPS`** — чистый нативный пресет **без генерации кадров** и без мерцаний (`DLSS Performance`, `draw_scale 50%`, облегчённые тени и эффекты).
 
 | Профиль | Целевое железо | Бюджеты VRAM (`Stream / Card / Mips`) | Особенности |
 | :--- | :--- | :--- | :--- |
-| **`3060 Ti`** | RTX 3060 Ti 8 GB · 16 GB RAM | `3200 / 6600 / 256 MB` | 256-bit GDDR6, `16 GB RAM Guard`, профили `Макс FPS` / `Баланс` / `Плавный 2×` |
-| **`4060`** | RTX 4060 8 GB · 16 GB RAM | `2800 / 6400 / 192 MB` | Настроено под шину 128-bit и PCIe x8 (`2000 ms` spare trim, лимит upload-хипов `4`) |
+| **`3060 Ti`** | RTX 3060 Ti 8 GB · 16 GB RAM | `3200 / 6600 / 256 MB` | 256-bit GDDR6, `16 GB RAM Guard`, в `Плавный 2×` автоматически использует `DLSS INT8` (`dlssg_sm86.dll`) |
+| **`4060`** | RTX 4060 8 GB · 16 GB RAM | `2800 / 6400 / 192 MB` | Настроено под шину 128-bit и PCIe x8, нативный `DLSS FG 2×` |
 | **`4060·32G`** | RTX 4060 8 GB · Ryzen 5 5600 · 32 GB RAM | `2900 / 6500 / 256 MB` + `8 GB` DS Cache | Автоопределение `≥24 GB` ОЗУ, удержание базовых PSO (`LARP_KEEP_GRAPHICS_PIPELINES=base`), `512 MB` RAM Inflate Cache |
-| **`5060`** | RTX 5060 8 GB | `3400 / 6800 / 320 MB` | Увеличенные бюджеты под GDDR7, `DLSS Quality` в режиме `Баланс` |
-
-> Реальный FPS в конкретной сцене зависит от процессора (количества draw calls в интерьерах и плотном городе), объёма ОЗУ и выбранного режима. Встроенный FPS-монитор сразу показывает, во что упирается текущая сцена (`CPU` или `GPU`).
+| **`5060`** | RTX 5060 8 GB | `3400 / 6800 / 320 MB` | Увеличенные бюджеты под GDDR7, `DLSS Quality` + нативный `DLSS FG 2×` |
 
 Готовый файл профиля для импорта также лежит в репозитории: [`profiles/RTX-4060-Ryzen5600-32GB.json`](./profiles/RTX-4060-Ryzen5600-32GB.json).
 
@@ -69,8 +66,8 @@
    > Папки `shader-replace`, `D3D12` и файл `SDL3.dll` обязательно должны находиться рядом с `helium.exe` и `helium-launcher.exe`.
 4. Запусти **`helium-launcher.exe`**.
 5. В разделе **Настройки → Лаунчер → Папки** укажи папку с игрой (`game_scarlett_master.exe`) и папку кэша шейдеров на SSD.
-6. Во вкладке **Система → Компоненты** установи рекомендованные библиотеки апскейлинга (DLSS / FSR).
-7. Во вкладке **Настройки → Графика** выбери свою видеокарту (`3060 Ti`, `4060`, `4060·32G`, `5060`) и нужный режим (**`Макс FPS`**, **`Баланс`** или **`Плавный 2×`**), выполни **Подготовку шейдеров** и нажми **Играть**.
+6. Во вкладке **Система → Компоненты** установи `DLSS`, `Streamline` и (для RTX 20/30) **`DLSS INT8`**.
+7. Во вкладке **Настройки → Графика** выбери свою видеокарту (`3060 Ti`, `4060`, `4060·32G`, `5060`), нажми **`Плавный 2×`** (или **`Баланс`** / **`Макс FPS`** без генерации), выполни **Подготовку шейдеров** и нажми **Играть**.
 
 > Начиная с версии `v1.0.1+`, обновляться можно прямо внутри лаунчера: кнопка версии внизу окна → **Проверить обновления**.
 
@@ -96,7 +93,7 @@ cargo build --release --bin helium-launcher
 
 ## English Overview
 
-**Helium Launcher v1.2** is a Windows x64 launcher (`helium-launcher.exe`) and `x86-64-v3 + Fat LTO` runtime (`helium.exe`) with the **Obsidian Cyan Glass** UI, in-game **HELIUM** overlay (`F9` / `F10`), real-time FPS & bottleneck monitor, SHA-256 verified GitHub self-updater, **16 GB RAM Guard** (preventing Windows paging stalls), 6-core CPU contention fixes, aggressive interior/city draw-call culling presets (**Max Native**, **Balanced**, **Smooth 2×** via native FSR FG), and tuned 8 GB GPU profiles (`RTX 3060 Ti`, `RTX 4060`, `RTX 4060 + Ryzen 5 5600 + 32 GB RAM`, `RTX 5060`).
+**Helium Launcher v1.3** is a Windows x64 launcher (`helium-launcher.exe`) and `x86-64-v3 + Fat LTO` runtime (`helium.exe`) featuring the **Obsidian Cyan Glass** UI, in-game **HELIUM** overlay (`F9` / `F10`), real-time FPS & bottleneck monitor, SHA-256 verified GitHub self-updater, flicker-free visual gate, **16 GB RAM Guard** (`LARP_KEEP_MIN_FREE_MB=2048`), 6-core direct submission, and one-click hardware **DLSS Frame Generation 2×** presets (**DLSS INT8 / `dlssg_sm86.dll`** on RTX 3060 Ti, native Streamline DLSS-G on RTX 4060 / 5060 — no MFG Unlocker).
 
 ### License
 

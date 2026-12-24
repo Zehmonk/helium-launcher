@@ -118,6 +118,7 @@ pub(super) const MANAGED_LARP_ENV_KEYS: &[&str] = &[
     "LARP_INFLATE_CACHE_MB",
     "LARP_HOST_RAM_FLOOR_MB",
     "LARP_IDLE_INDIRECT_CAP_MB",
+    "LARP_KEEP_MIN_FREE_MB",
     "LARP_CBV_SCRATCH_REUSE",
     "LARP_DEFER_CLOSE",
     "LARP_ASYNC_CLOSE",
@@ -571,18 +572,14 @@ fn build_for_adapter(
     };
     child.env("HELIUM_GPU_PROFILE", env_gpu_profile);
     if kind == Kind::Play && helium_profile != "off" {
+        // Visually verified, zero-flicker optimizations only. Experimental opt-in flags
+        // (CBV_SCRATCH_REUSE, POOL_PACK, INDIRECT_ADAPTIVE_SPLIT, SHARPEN_RCAS_TILE,
+        // COPY_SLAB_BINS) are intentionally left off to prevent flickering and RAM bloat.
         for (key, val) in [
-            ("LARP_SUBMIT_AHEAD", "1"),
             ("LARP_OPT_RELEASE_HELD", "1"),
             ("LARP_OPT_VIEW_MIRROR", "1"),
-            ("LARP_COPY_SLAB_BUDGET", "1"),
-            ("LARP_COPY_SLAB_BINS", "1"),
             ("LARP_FRAME_CATCH_UP", "1"),
             ("LARP_DSTORAGE_STORE_ZLIB", "0"),
-            ("LARP_CBV_SCRATCH_REUSE", "1"),
-            ("LARP_INDIRECT_ADAPTIVE_SPLIT", "1"),
-            ("LARP_POOL_PACK", "1"),
-            ("LARP_SHARPEN_RCAS_TILE", "1"),
             ("HELIUM_ANISOTROPY_16X", "1"),
         ] {
             if ctx.inherited(key).is_none() {
@@ -610,17 +607,24 @@ fn build_for_adapter(
             child.env("LARP_INFLATE_CACHE_MB", mb);
         }
         if is_tight_ram {
-            if ctx.inherited("LARP_HOST_RAM_FLOOR_MB").is_none() {
-                child.env("LARP_HOST_RAM_FLOOR_MB", "1536");
-            }
-            if ctx.inherited("LARP_IDLE_INDIRECT_CAP_MB").is_none() {
-                child.env("LARP_IDLE_INDIRECT_CAP_MB", "16");
+            for (key, val) in [
+                ("LARP_HOST_RAM_FLOOR_MB", "1536"),
+                ("LARP_IDLE_INDIRECT_CAP_MB", "16"),
+                ("LARP_KEEP_MIN_FREE_MB", "2048"),
+            ] {
+                if ctx.inherited(key).is_none() {
+                    child.env(key, val);
+                }
             }
         }
-        // Async command-list close helps 16T+ / 24GB+ CPUs; on 6C/12T + 16GB it causes
-        // submit-thread steal contention and higher commit RAM, so keep inline close there.
+        // Submit-ahead and async command-list close help 16T+ / 24GB+ CPUs; on 6C/12T + 16GB
+        // they starve subrender/thin threads and bloat commit RAM, so keep direct submit there.
         if has_high_ram && logical_threads >= 16 {
-            for (key, val) in [("LARP_DEFER_CLOSE", "1"), ("LARP_ASYNC_CLOSE", "1")] {
+            for (key, val) in [
+                ("LARP_SUBMIT_AHEAD", "1"),
+                ("LARP_DEFER_CLOSE", "1"),
+                ("LARP_ASYNC_CLOSE", "1"),
+            ] {
                 if ctx.inherited(key).is_none() {
                     child.env(key, val);
                 }

@@ -41,18 +41,18 @@ function renderHeliumOptimizerCard(pending: boolean): string {
         const isDet = g.id === detected
         const short = g.id === 'rtx4060_5600' ? '4060·32G' : g.label.replace(/^RTX\s+/i, '')
         return `<button type="button" class="helium-chip${isSel ? ' active' : ''}"
-          data-action="helium-preset" data-helium-gpu="${g.id}" data-helium-tier="quality50"
+          data-action="helium-preset" data-helium-gpu="${g.id}" data-helium-tier="smooth2x"
           title="${esc(g.label)} · ${esc(g.arch)} · ${esc(g.note)}"${pending ? ' disabled' : ''}>${esc(short)}${isDet ? ' ★' : ''}</button>`
       }).join('')}
     </div>
     <div class="helium-strip-actions">
-      <button type="button" class="btn sm" data-action="helium-preset" data-helium-gpu="${info.id}" data-helium-tier="maxfps" title="${tx('Aggressive CPU draw-call culling, no Frame Generation')}"${pending ? ' disabled' : ''}>
+      <button type="button" class="btn sm" data-action="helium-preset" data-helium-gpu="${info.id}" data-helium-tier="maxfps" title="${tx('Clean native FPS preset without Frame Generation')}"${pending ? ' disabled' : ''}>
         ${tx('Max Native')}
       </button>
-      <button type="button" class="btn sm primary" data-action="helium-preset" data-helium-gpu="${info.id}" data-helium-tier="quality50" title="${tx('Balanced sharp visuals, no Frame Generation')}"${pending ? ' disabled' : ''}>
+      <button type="button" class="btn sm" data-action="helium-preset" data-helium-gpu="${info.id}" data-helium-tier="quality50" title="${tx('Balanced sharp visuals, no Frame Generation')}"${pending ? ' disabled' : ''}>
         ${tx('Balanced')}
       </button>
-      <button type="button" class="btn sm" data-action="helium-preset" data-helium-gpu="${info.id}" data-helium-tier="smooth2x" title="${tx('Native FSR Frame Generation 2x (no MFG Unlocker)')}"${pending ? ' disabled' : ''}>
+      <button type="button" class="btn sm primary" data-action="helium-preset" data-helium-gpu="${info.id}" data-helium-tier="smooth2x" title="${tx('Hardware DLSS Frame Generation 2x (DLSS INT8 on RTX 30, native on RTX 40/50)')}"${pending ? ' disabled' : ''}>
         ${tx('Smooth 2×')}
       </button>
       <button type="button" class="btn sm helium-fps-toggle${fpsOpen ? ' active' : ''}" id="fps-drawer-toggle" data-action="fps-toggle-drawer" aria-expanded="${fpsOpen}" aria-controls="helium-fps-card">
