@@ -106,6 +106,7 @@ pub(super) const MANAGED_LARP_ENV_KEYS: &[&str] = &[
     "LARP_KEPT_MIPS_MB",
     "LARP_DSTORAGE_CACHE_GB",
     "LARP_REFLEX_CPU_SLEEP",
+    "LARP_SL_REFLEX_SLEEP",
     "LARP_SUBMIT_AHEAD",
     "LARP_OPT_RELEASE_HELD",
     "LARP_OPT_VIEW_MIRROR",
@@ -640,11 +641,13 @@ fn build_for_adapter(
         {
             child.env("LARP_IN_WORLD_PIPELINE_WORKERS", "2");
         }
-        if choice.xess.is_none()
-            && !matches!(choice.multiplier, "2x" | "3x" | "4x")
-            && ctx.inherited("LARP_REFLEX_CPU_SLEEP").is_none()
-        {
-            child.env("LARP_REFLEX_CPU_SLEEP", "never");
+        if choice.xess.is_none() && !matches!(choice.multiplier, "2x" | "3x" | "4x") {
+            if ctx.inherited("LARP_REFLEX_CPU_SLEEP").is_none() {
+                child.env("LARP_REFLEX_CPU_SLEEP", "never");
+            }
+            if ctx.inherited("LARP_SL_REFLEX_SLEEP").is_none() {
+                child.env("LARP_SL_REFLEX_SLEEP", "0");
+            }
         }
     }
 
