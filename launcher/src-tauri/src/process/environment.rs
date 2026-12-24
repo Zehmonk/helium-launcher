@@ -117,7 +117,14 @@ pub(super) const MANAGED_LARP_ENV_KEYS: &[&str] = &[
     "LARP_DSTORAGE_STORE_ZLIB",
     "LARP_INFLATE_CACHE_MB",
     "LARP_CBV_SCRATCH_REUSE",
+    "LARP_DEFER_CLOSE",
     "LARP_ASYNC_CLOSE",
+    "LARP_INDIRECT_ADAPTIVE_SPLIT",
+    "LARP_POOL_PACK",
+    "LARP_OBJECT_DIRECT",
+    "LARP_SHARPEN_RCAS_TILE",
+    "LARP_SUBRENDER_BOOST_PRIORITY",
+    "HELIUM_ANISOTROPY_16X",
     "HELIUM_GPU_PROFILE",
 ];
 
@@ -571,7 +578,14 @@ fn build_for_adapter(
             ("LARP_FRAME_CATCH_UP", "1"),
             ("LARP_DSTORAGE_STORE_ZLIB", "0"),
             ("LARP_CBV_SCRATCH_REUSE", "1"),
+            ("LARP_DEFER_CLOSE", "1"),
             ("LARP_ASYNC_CLOSE", "1"),
+            ("LARP_INDIRECT_ADAPTIVE_SPLIT", "1"),
+            ("LARP_POOL_PACK", "1"),
+            ("LARP_OBJECT_DIRECT", "1"),
+            ("LARP_SHARPEN_RCAS_TILE", "1"),
+            ("LARP_SUBRENDER_BOOST_PRIORITY", "highest"),
+            ("HELIUM_ANISOTROPY_16X", "1"),
         ] {
             if ctx.inherited(key).is_none() {
                 child.env(key, val);
@@ -582,7 +596,7 @@ fn build_for_adapter(
                 .ram_bytes
                 .is_some_and(|b| b >= (24u64 << 30));
         if ctx.inherited("LARP_INFLATE_CACHE_MB").is_none() {
-            child.env("LARP_INFLATE_CACHE_MB", if has_high_ram { "512" } else { "256" });
+            child.env("LARP_INFLATE_CACHE_MB", if has_high_ram { "512" } else { "320" });
         }
         if has_high_ram
             && ctx.inherited("LARP_KEEP_GRAPHICS_PIPELINES").is_none()

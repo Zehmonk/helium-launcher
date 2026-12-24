@@ -868,6 +868,7 @@ impl UpdateTarget<'_> {
 
 /// Try the other host once, running the entire verification path again.
 /// Keep the selected tag even if a newer release appears during download.
+#[cfg(test)]
 fn download_with_fallback<T>(
     info: UpdateInfo,
     mut download: impl FnMut(&UpdateInfo) -> Result<T>,
