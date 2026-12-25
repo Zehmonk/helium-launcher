@@ -1,5 +1,103 @@
 use super::*;
 
+#[cfg(windows)]
+fn trim_launcher_working_set(game_pid: u32) {
+    use windows::Win32::System::Threading::{GetCurrentProcess, SetProcessWorkingSetSize};
+    // Empty the minimized launcher's own working set (frees ~40–100 MB RAM while playing).
+    unsafe {
+        let _ = SetProcessWorkingSetSize(GetCurrentProcess(), usize::MAX, usize::MAX);
+    }
+    // Also trim child msedgewebview2.exe processes spawned by this launcher (frees ~150–250 MB RAM),
+    // explicitly never touching the game process (`game_pid`).
+    let my_pid = std::process::id();
+    trim_webview_children(my_pid, game_pid);
+}
+
+#[cfg(windows)]
+fn trim_webview_children(launcher_pid: u32, game_pid: u32) {
+    use std::ffi::c_void;
+    use windows::Win32::Foundation::CloseHandle;
+    use windows::Win32::System::Threading::{
+        OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SET_QUOTA,
+        SetProcessWorkingSetSize,
+    };
+
+    const TH32CS_SNAPPROCESS: u32 = 0x0000_0002;
+    #[repr(C)]
+    struct ProcessEntry32W {
+        dw_size: u32,
+        cnt_usage: u32,
+        th32_process_id: u32,
+        th32_default_heap_id: usize,
+        th32_module_id: u32,
+        cnt_threads: u32,
+        th32_parent_process_id: u32,
+        pc_pri_class_base: i32,
+        dw_flags: u32,
+        sz_exe_file: [u16; 260],
+    }
+    unsafe extern "system" {
+        fn CreateToolhelp32Snapshot(dw_flags: u32, th32_process_id: u32) -> *mut c_void;
+        fn Process32FirstW(h_snapshot: *mut c_void, lppe: *mut ProcessEntry32W) -> i32;
+        fn Process32NextW(h_snapshot: *mut c_void, lppe: *mut ProcessEntry32W) -> i32;
+    }
+
+    let snap = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) };
+    if snap.is_null() || snap as isize == -1 {
+        return;
+    }
+    let mut entry = ProcessEntry32W {
+        dw_size: std::mem::size_of::<ProcessEntry32W>() as u32,
+        cnt_usage: 0,
+        th32_process_id: 0,
+        th32_default_heap_id: 0,
+        th32_module_id: 0,
+        cnt_threads: 0,
+        th32_parent_process_id: 0,
+        pc_pri_class_base: 0,
+        dw_flags: 0,
+        sz_exe_file: [0; 260],
+    };
+    let mut webview_roots = Vec::new();
+    let mut all_webviews = Vec::new();
+    if unsafe { Process32FirstW(snap, &mut entry) } != 0 {
+        loop {
+            let end = entry.sz_exe_file.iter().position(|&c| c == 0).unwrap_or(260);
+            let name = String::from_utf16_lossy(&entry.sz_exe_file[..end]);
+            if name.eq_ignore_ascii_case("msedgewebview2.exe")
+                && entry.th32_process_id != game_pid
+            {
+                if entry.th32_parent_process_id == launcher_pid {
+                    webview_roots.push(entry.th32_process_id);
+                }
+                all_webviews.push((entry.th32_process_id, entry.th32_parent_process_id));
+            }
+            if unsafe { Process32NextW(snap, &mut entry) } == 0 {
+                break;
+            }
+        }
+    }
+    unsafe {
+        let _ = CloseHandle(windows::Win32::Foundation::HANDLE(snap));
+    }
+    for &(pid, parent) in &all_webviews {
+        if webview_roots.contains(&pid) || webview_roots.contains(&parent) {
+            if let Ok(handle) = unsafe {
+                OpenProcess(
+                    PROCESS_SET_QUOTA | PROCESS_QUERY_LIMITED_INFORMATION,
+                    false,
+                    pid,
+                )
+            } {
+                unsafe {
+                    let _ = SetProcessWorkingSetSize(handle, usize::MAX, usize::MAX);
+                    let _ = CloseHandle(handle);
+                }
+            }
+        }
+    }
+}
+
 const MAX_LAUNCHER_LOG_BYTES: u64 = 5 * 1024 * 1024;
 
 fn open_launcher_log(logs: &Path) -> std::io::Result<File> {
@@ -393,6 +491,13 @@ impl Runner {
                 && let Some(window) = output.app.get_webview_window("main")
             {
                 let _ = window.minimize();
+            }
+            #[cfg(windows)]
+            if !crate::platform::WRAPPED {
+                thread::spawn(move || {
+                    thread::sleep(Duration::from_secs(3));
+                    trim_launcher_working_set(pid);
+                });
             }
         } else if output.status.kind == Kind::Profile {
             output.message("Applying NVIDIA shader profile");

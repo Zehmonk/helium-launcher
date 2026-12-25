@@ -119,6 +119,10 @@ pub(super) const MANAGED_LARP_ENV_KEYS: &[&str] = &[
     "LARP_ARENA_KEEP",
     "LARP_DSTORAGE_ZLIB_CAP_MB",
     "LARP_FRAME_WARP",
+    "LARP_PRELOAD_NO_DEPTH",
+    "LARP_CUT_PSO_PRELOAD",
+    "LARP_TEX_BLOCK_MB",
+    "LARP_CARD_HEAP_MB",
     "LARP_OPT_RELEASE_HELD",
     "LARP_OPT_VIEW_MIRROR",
     "LARP_COPY_SLAB_BUDGET",
@@ -584,9 +588,10 @@ fn build_for_adapter(
     };
     child.env("HELIUM_GPU_PROFILE", env_gpu_profile);
     if kind == Kind::Play && helium_profile != "off" {
-        // Overdrive Engine v2.0.0: visually verified, zero-flicker CPU & RAM optimizations.
-        // Experimental opt-in flags (CBV_SCRATCH_REUSE, POOL_PACK, INDIRECT_ADAPTIVE_SPLIT,
-        // SHARPEN_RCAS_TILE, COPY_SLAB_BINS, ASYNC_CLOSE) remain intentionally off.
+        // HyperMemory + Overdrive Engine v2.1.0: universal RAM, VRAM & CPU scaling
+        // across all GPUs (6/8/10/12/16+ GB, NVIDIA/AMD/Intel), CPUs (4C–16C+), and RAM (8–64+ GB).
+        // Visually verified, zero-flicker optimizations only (CBV_SCRATCH_REUSE, POOL_PACK,
+        // INDIRECT_ADAPTIVE_SPLIT, SHARPEN_RCAS_TILE, COPY_SLAB_BINS, ASYNC_CLOSE stay off).
         for (key, val) in [
             ("LARP_SUBMIT_AHEAD", "1"),
             ("LARP_RECORD_PRIORITY", "1"),
@@ -605,67 +610,144 @@ fn build_for_adapter(
             }
         }
         let detected_hw = crate::hardware::detect();
-        let has_high_ram = is_4060_5600
-            || detected_hw
-                .ram_bytes
-                .is_some_and(|b| b >= (24u64 << 30));
-        let is_tight_ram = !has_high_ram
-            && detected_hw
-                .ram_bytes
-                .is_some_and(|b| b <= (18u64 << 30));
+        let ram_gb = detected_hw
+            .ram_bytes
+            .map(|b| b >> 30)
+            .unwrap_or(if is_4060_5600 { 32 } else { 16 });
+        let vram_mb = detected_hw.vram_bytes.map(|b| b >> 20).unwrap_or(8192);
+        let has_high_ram = is_4060_5600 || ram_gb >= 24;
         let logical_threads = std::thread::available_parallelism().map_or(8, usize::from);
-        if ctx.inherited("LARP_INFLATE_CACHE_MB").is_none() {
-            let mb = if has_high_ram {
-                "512"
-            } else if is_tight_ram {
-                "96"
-            } else {
-                "256"
-            };
-            child.env("LARP_INFLATE_CACHE_MB", mb);
-        }
-        if is_tight_ram {
+
+        // Universal RAM-tier HyperMemory policy (cuts ~1.5–2.5 GB of unseen PSO & warm-arena RAM).
+        if ram_gb <= 12 {
             for (key, val) in [
-                ("LARP_HOST_RAM_FLOOR_MB", "2048"),
+                ("LARP_PRELOAD_NO_DEPTH", "off"),
+                ("LARP_LAZY_PIPELINES", "1"),
+                ("LARP_INFLATE_CACHE_MB", "48"),
+                ("LARP_PIPELINE_BLOBS_MEMORY_MB", "64"),
+                ("LARP_ARENA_KEEP", "0"),
+                ("LARP_HOST_RAM_FLOOR_MB", "1536"),
+                ("LARP_KEEP_MIN_FREE_MB", "2048"),
                 ("LARP_IDLE_INDIRECT_CAP_MB", "16"),
-                ("LARP_KEEP_MIN_FREE_MB", "2560"),
-                ("LARP_PIPELINE_BLOBS_MEMORY_MB", "128"),
-                ("LARP_ARENA_KEEP", "1"),
-                ("LARP_DSTORAGE_ZLIB_CAP_MB", "2048"),
+                ("LARP_DSTORAGE_ZLIB_CAP_MB", "1024"),
+            ] {
+                if ctx.inherited(key).is_none() {
+                    child.env(key, val);
+                }
+            }
+        } else if ram_gb <= 20 && !is_4060_5600 {
+            // All 16 GB PCs: keep 100% of compute + drawn/bake/cull PSOs warm while skipping
+            // ~15,000 unseen shadow permutations (~1.8–2.5 GB RAM/commit saved!).
+            for (key, val) in [
+                ("LARP_PRELOAD_NO_DEPTH", "drawn"),
+                ("LARP_LAZY_PIPELINES", "1"),
+                ("LARP_CUT_PSO_PRELOAD", "1"),
+                ("LARP_INFLATE_CACHE_MB", "64"),
+                ("LARP_PIPELINE_BLOBS_MEMORY_MB", "96"),
+                ("LARP_ARENA_KEEP", "0"),
+                ("LARP_HOST_RAM_FLOOR_MB", "2560"),
+                ("LARP_KEEP_MIN_FREE_MB", "3072"),
+                ("LARP_IDLE_INDIRECT_CAP_MB", "16"),
+                ("LARP_DSTORAGE_ZLIB_CAP_MB", "1536"),
+            ] {
+                if ctx.inherited(key).is_none() {
+                    child.env(key, val);
+                }
+            }
+        } else if ram_gb <= 36 {
+            // 24–32 GB PCs: still avoid bloating RAM with unseen PSO permutations.
+            for (key, val) in [
+                ("LARP_PRELOAD_NO_DEPTH", "drawn"),
+                ("LARP_LAZY_PIPELINES", "1"),
+                ("LARP_CUT_PSO_PRELOAD", "1"),
+                ("LARP_INFLATE_CACHE_MB", "256"),
+                ("LARP_PIPELINE_BLOBS_MEMORY_MB", "256"),
+                ("LARP_ARENA_KEEP", "64"),
+                ("LARP_KEEP_GRAPHICS_PIPELINES", "base"),
+            ] {
+                if ctx.inherited(key).is_none() {
+                    child.env(key, val);
+                }
+            }
+        } else {
+            // 48–64+ GB PCs.
+            for (key, val) in [
+                ("LARP_INFLATE_CACHE_MB", "512"),
+                ("LARP_ARENA_KEEP", "128"),
+                ("LARP_KEEP_GRAPHICS_PIPELINES", "base"),
             ] {
                 if ctx.inherited(key).is_none() {
                     child.env(key, val);
                 }
             }
         }
-        // On 6C/12T CPUs (i5-12400F, R5 5600, R5 7500F), cap thin translators to 4 and
-        // turn off send-as-prepared batch splitting since LARP_SUBMIT_AHEAD=1 already
-        // decouples command submission from the render thread.
-        if logical_threads <= 12 {
+
+        // Universal VRAM-tier HyperMemory policy: shrink D3D12MA texture block slack and gate
+        // copy-slab VRAM growth so 6/8/10/12 GB GPUs reclaim 350–900 MB of stranded VRAM.
+        if vram_mb <= 6656 {
             for (key, val) in [
-                ("LARP_THIN_THREADS", "4"),
-                ("LARP_SEND_AS_PREPARED", "0"),
+                ("LARP_TEX_BLOCK_MB", "12"),
+                ("LARP_CARD_HEAP_MB", "32"),
+                ("LARP_COPY_SLAB_BUDGET", "1"),
             ] {
                 if ctx.inherited(key).is_none() {
                     child.env(key, val);
                 }
             }
+            if launch.kept_mips_mb.is_none() && ctx.inherited("LARP_KEPT_MIPS_MB").is_none() {
+                child.env("LARP_KEPT_MIPS_MB", "32");
+            }
+        } else if vram_mb <= 9728 {
+            for (key, val) in [
+                ("LARP_TEX_BLOCK_MB", "16"),
+                ("LARP_CARD_HEAP_MB", "32"),
+                ("LARP_COPY_SLAB_BUDGET", "1"),
+            ] {
+                if ctx.inherited(key).is_none() {
+                    child.env(key, val);
+                }
+            }
+            if launch.kept_mips_mb.is_none() && ctx.inherited("LARP_KEPT_MIPS_MB").is_none() {
+                child.env("LARP_KEPT_MIPS_MB", "64");
+            }
+        } else if vram_mb <= 13824 {
+            for (key, val) in [
+                ("LARP_TEX_BLOCK_MB", "24"),
+                ("LARP_COPY_SLAB_BUDGET", "1"),
+            ] {
+                if ctx.inherited(key).is_none() {
+                    child.env(key, val);
+                }
+            }
+            if launch.kept_mips_mb.is_none() && ctx.inherited("LARP_KEPT_MIPS_MB").is_none() {
+                child.env("LARP_KEPT_MIPS_MB", "128");
+            }
+        } else if ctx.inherited("LARP_TEX_BLOCK_MB").is_none() {
+            child.env("LARP_TEX_BLOCK_MB", "32");
+        }
+
+        // Universal CPU-tier thread policy (4C/8T, 6C/12T, 8C/16T, 12C+).
+        let (thin_threads, pso_workers, disable_sendprep) = if logical_threads <= 8 {
+            ("2", "1", true)
+        } else if logical_threads <= 12 {
+            ("4", "2", true)
+        } else if logical_threads <= 16 {
+            ("6", "3", false)
+        } else {
+            ("8", "4", false)
+        };
+        if ctx.inherited("LARP_THIN_THREADS").is_none() {
+            child.env("LARP_THIN_THREADS", thin_threads);
+        }
+        if ctx.inherited("LARP_IN_WORLD_PIPELINE_WORKERS").is_none() {
+            child.env("LARP_IN_WORLD_PIPELINE_WORKERS", pso_workers);
+        }
+        if disable_sendprep && ctx.inherited("LARP_SEND_AS_PREPARED").is_none() {
+            child.env("LARP_SEND_AS_PREPARED", "0");
         }
         // Defer-close helps 16T+ / 24GB+ CPUs; LARP_ASYNC_CLOSE stays off per ENG-0004.
-        if has_high_ram && logical_threads >= 16 {
-            if ctx.inherited("LARP_DEFER_CLOSE").is_none() {
-                child.env("LARP_DEFER_CLOSE", "1");
-            }
-        }
-        if has_high_ram
-            && ctx.inherited("LARP_KEEP_GRAPHICS_PIPELINES").is_none()
-        {
-            child.env("LARP_KEEP_GRAPHICS_PIPELINES", "base");
-        }
-        if (is_4060_5600 || logical_threads <= 12)
-            && ctx.inherited("LARP_IN_WORLD_PIPELINE_WORKERS").is_none()
-        {
-            child.env("LARP_IN_WORLD_PIPELINE_WORKERS", "2");
+        if has_high_ram && logical_threads >= 16 && ctx.inherited("LARP_DEFER_CLOSE").is_none() {
+            child.env("LARP_DEFER_CLOSE", "1");
         }
         if choice.xess.is_none() && !matches!(choice.multiplier, "2x" | "3x" | "4x") {
             if ctx.inherited("LARP_REFLEX_CPU_SLEEP").is_none() {

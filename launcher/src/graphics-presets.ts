@@ -11,14 +11,14 @@ export type GraphicsPreset = {
 }
 
 const profiles = [
-  { id: 'max-fps', label: 'Max FPS', mode: 'performance', draw: '50%', density: '40%',
-    hint: 'Highest FPS for 8 GB GPUs. Softer image.' },
+  { id: 'max-fps', label: 'Max FPS', mode: 'performance', draw: '55%', density: '35%',
+    hint: 'Highest FPS & lowest VRAM/RAM for 6–8 GB GPUs.' },
   { id: 'performance', label: 'Performance', mode: 'balanced', draw: '70%', density: '50%',
-    hint: 'Smooth FPS with clean visuals.' },
-  { id: 'balanced', label: 'Balanced', mode: 'quality', draw: '80%', density: '75%',
-    hint: 'Best mix of sharpness and FPS.' },
-  { id: 'quality', label: 'Quality', mode: 'quality', draw: '100%', density: '100%',
-    hint: 'Full draw distance, crowds, and sharp upscaling.' },
+    hint: 'Smooth FPS with sharp visuals and HyperMemory culling.' },
+  { id: 'balanced', label: 'Balanced', mode: 'balanced', draw: '75%', density: '50%',
+    hint: 'Best mix of crisp high lighting, full textures and low RAM/VRAM.' },
+  { id: 'quality', label: 'Quality', mode: 'quality', draw: '90%', density: '75%',
+    hint: 'High draw distance, crowds, and sharp upscaling (10+ GB VRAM).' },
 ]
 
 // Adapted from recompdev/tequila v0.3.0 (49973e7, GPL-3.0) and LMB v0.6.3.
@@ -108,16 +108,86 @@ export function presetOverrides() {
   return (['upscaler', 'upscaler_mode', 'frame_generation'] as const).filter(key => pins?.[key])
 }
 
-export function smartFrameGeneration(enabled = true): GraphicsPreset {
-  // Keep the unlocker choice: RTX 20/30 load it at launch to switch DLSS on in F10.
-  if (!enabled) return { launch: {}, settings: { frame_generation: 'default' } }
-  const multiplier = state.config.linux?.pins.frame_generation ?? '2x'
-  const { provider, streamlineReady, mfgReady } = dlssFgStackState(multiplier, 'dlss')
-  // Never trade away the player's neural rendering preference in an automatic preset.
-  const unlock = provider === 'unlocker' && streamlineReady && mfgReady && settingValue('neural_rendering') !== 'on'
-  const dlss = streamlineReady && (provider === 'native' || provider === 'int8' || unlock)
+export function universalHardwareLaunch(): Partial<LaunchOptions> {
+  const hw = state.hardware
+  const vramGb = hw?.vramBytes ? hw.vramBytes / 2 ** 30 : 8
+  const ramGb = hw?.ramBytes ? hw.ramBytes / 2 ** 30 : 16
+  const gpuUpper = (hw?.gpu ?? '').toUpperCase()
+  const is128Bit8G = gpuUpper.includes('4060') || gpuUpper.includes('3050') || gpuUpper.includes('6600') || gpuUpper.includes('7600')
+  const dstorageCacheGb = ramGb >= 24 ? 6 : 2
+  const detectedProfile = detectHeliumGpu(hw?.gpu, hw?.ramBytes) ?? 'auto'
+  if (vramGb <= 6.5) {
+    return {
+      console: 'series-s',
+      gpuOptimizerProfile: detectedProfile,
+      streamBudget: 2100,
+      cardBudget: 4900,
+      keptMipsMb: 32,
+      dstorageCacheGb,
+      useMfgUnlocker: false,
+      lazyPipelines: true,
+    }
+  }
+  if (vramGb <= 9.5) {
+    return {
+      console: 'series-s',
+      gpuOptimizerProfile: detectedProfile,
+      streamBudget: is128Bit8G ? 2500 : 2700,
+      cardBudget: is128Bit8G ? 5900 : 6100,
+      keptMipsMb: 64,
+      dstorageCacheGb,
+      useMfgUnlocker: false,
+      lazyPipelines: ramGb <= 36,
+    }
+  }
+  if (vramGb <= 13.5) {
+    return {
+      console: 'series-x',
+      gpuOptimizerProfile: detectedProfile,
+      streamBudget: 3800,
+      cardBudget: vramGb <= 10.5 ? 8000 : 9200,
+      keptMipsMb: 128,
+      dstorageCacheGb,
+      useMfgUnlocker: false,
+      lazyPipelines: ramGb <= 36,
+    }
+  }
   return {
-    launch: { useMfgUnlocker: unlock },
+    console: 'series-x',
+    gpuOptimizerProfile: detectedProfile,
+    streamBudget: 5200,
+    cardBudget: 12800,
+    keptMipsMb: 256,
+    dstorageCacheGb,
+    useMfgUnlocker: false,
+    lazyPipelines: false,
+  }
+}
+
+export function smartFrameGeneration(enabled = true): GraphicsPreset {
+  if (!enabled) return { launch: { useMfgUnlocker: false, dlssInt8: 'off' }, settings: { frame_generation: 'off' } }
+  const multiplier = state.config.linux?.pins.frame_generation ?? '2x'
+  const arch = state.hardware?.arch
+  const isLegacyRtx = arch === 'ampere' || arch === 'turing'
+  const { provider, streamlineReady } = dlssFgStackState(multiplier, 'dlss')
+  const int8Ready = state.packages.some(pkg => pkg.id === 'dlss-int8' && pkg.status === 'Verified')
+  // Never auto-enable MFGUnlocker on RTX 20/30: prefer hardware DLSS INT8 (dlssg_sm86.dll)
+  // when available, else fall back cleanly to FSR 3.1 Frame Generation 2x.
+  if (isLegacyRtx) {
+    if (streamlineReady && int8Ready) {
+      return {
+        launch: { useMfgUnlocker: false, dlssInt8: 'auto-performance' },
+        settings: { frame_generator: 'dlss', frame_generation: '2x' },
+      }
+    }
+    return {
+      launch: { useMfgUnlocker: false, dlssInt8: 'off' },
+      settings: { frame_generator: 'fsr', frame_generation: '2x' },
+    }
+  }
+  const dlss = streamlineReady && (provider === 'native' || provider === 'int8')
+  return {
+    launch: { useMfgUnlocker: false, dlssInt8: 'off' },
     settings: { frame_generator: dlss ? 'dlss' : 'fsr', frame_generation: '2x' },
   }
 }
@@ -125,17 +195,75 @@ export function smartFrameGeneration(enabled = true): GraphicsPreset {
 export function graphicsPresets() {
   const nvidia = isNvidiaGpu()
   const fg = smartFrameGeneration()
+  const hwLaunch = universalHardwareLaunch()
   const pins = presetOverrides()
+  const vramGb = state.hardware?.vramBytes ? state.hardware.vramBytes / 2 ** 30 : 8
+  const cpuFriendlyBase: Values = {
+    bvh_quality: 'low',
+    rt_directional_shadows: 'low',
+    rt_local_shadows: 'low',
+    rt_lod_light_shadows: 'off',
+    rt_dynamic_shadows: 'off',
+    local_shadow_quality: 'low',
+    shadow_long_shadows: 'off',
+    shadow_particle_shadows: 'off',
+    shadow_grass_shadows: 'low',
+    tessellation: 'low',
+    tree_tessellation_enabled: 'off',
+    fur_display_quality: 'low',
+    hair_simulation_quality: 'low',
+    hair_gpu_memory_budget: 'low',
+    mirror_quality: 'low',
+    volumetrics_quality: 'low',
+    volumetrics_lighting_quality: 'low',
+    volumetrics_raymarch_resolution_unclamped: 'off',
+    motion_blur: 'off',
+    depth_of_field: 'off',
+    heat_haze: 'off',
+    map_msaa: 'off',
+    vrs_enabled: 'off',
+    async_compute_enabled: 'on',
+  }
   return profiles.map(profile => {
+    const isQuality = profile.id === 'quality'
+    const isMaxFps = profile.id === 'max-fps'
+    const upscalerMode = isQuality && vramGb < 9.5 ? 'balanced' : profile.mode
     const settings: Values = {
+      ...cpuFriendlyBase,
       ...fg.settings,
-      upscaler: nvidia ? 'dlss' : 'fsr', upscaler_mode: profile.mode,
-      texture_detail: profile.id === 'max-fps' ? '1 level down' : 'full',
-      draw_scale: profile.draw, lod_scale: 'default',
-      crowd_density: profile.density, traffic_density: profile.density,
+      frame_rate: '60',
+      upscaler: nvidia ? 'dlss' : 'fsr',
+      upscaler_mode: upscalerMode,
+      upscaler_sharpening: '0.45',
+      upscaler_sharpener: 'rcas',
+      reflex: nvidia ? 'on' : 'default',
+      frame_warp: nvidia ? 'on' : 'off',
+      ray_reconstruction: 'off',
+      neural_rendering: 'off',
+      texture_detail: isMaxFps && vramGb <= 6.5 ? '1 level down' : 'full',
+      draw_scale: profile.draw,
+      lod_scale: 'default',
+      small_cull_threshold: '1',
+      crowd_density: profile.density,
+      traffic_density: profile.density,
+      global_illumination_quality: isMaxFps ? 'medium' : 'high',
+      lighting_quality: isMaxFps ? 'medium' : 'high',
+      directional_shadow_quality: isMaxFps ? 'low' : 'high',
+      shadow_soft_shadows: isMaxFps ? 'low' : 'medium',
+      reflection_quality: isMaxFps ? 'low' : isQuality && vramGb >= 10 ? 'high' : 'medium',
+      water_quality: isMaxFps ? 'medium' : 'high',
+      water_lighting_quality: isMaxFps ? 'medium' : 'high',
+      water_reflection_ssr: 'on',
+      water_reflection_res_x: isMaxFps ? '512' : '1024',
+      water_reflection_res_y: isMaxFps ? '256' : '512',
+      decal_quality: isMaxFps ? 'medium' : 'high',
+      timecycle_quality: isMaxFps ? 'medium' : 'high',
+      texture_streaming_quality: vramGb >= 10 ? 'high' : isMaxFps ? 'low' : 'medium',
+      vehicle_hd_count: isMaxFps ? '0' : '1',
+      ...(isQuality && vramGb >= 11 ? { bvh_quality: 'medium' } : {}),
     }
     for (const key of pins) delete settings[key]
-    return { ...profile, launch: fg.launch, settings }
+    return { ...profile, launch: { ...hwLaunch, ...fg.launch }, settings }
   })
 }
 
@@ -457,9 +585,9 @@ export function heliumNative50Preset(
     dlssPreset: 'K',
     dlssInt8,
     subrenderWorkers: workers,
-    streamBudget: 3200,
-    cardBudget: 6600,
-    keptMipsMb: 256,
+    streamBudget: 2700,
+    cardBudget: 6100,
+    keptMipsMb: 64,
     dstorageCacheGb,
     asyncCompute: true,
     allowTearing: true,
@@ -467,7 +595,7 @@ export function heliumNative50Preset(
     useMfgUnlocker: false,
     perfOverlay: true,
     prepareMode: 'balanced',
-    lazyPipelines: false,
+    lazyPipelines: true,
   }
 
   if (gpu === 'rtx4060_5600') {
@@ -475,10 +603,10 @@ export function heliumNative50Preset(
       launch: {
         ...baseLaunch,
         subrenderWorkers: 0,
-        streamBudget: 2900,
-        cardBudget: 6500,
-        keptMipsMb: 256,
-        dstorageCacheGb: 8,
+        streamBudget: 2600,
+        cardBudget: 6000,
+        keptMipsMb: 64,
+        dstorageCacheGb: 6,
       },
       settings: {
         ...baseSettings,
@@ -489,7 +617,7 @@ export function heliumNative50Preset(
 
   if (gpu === 'rtx4060') {
     return {
-      launch: { ...baseLaunch, streamBudget: 2800, cardBudget: 6400, keptMipsMb: 192 },
+      launch: { ...baseLaunch, streamBudget: 2500, cardBudget: 5900, keptMipsMb: 64 },
       settings: {
         ...baseSettings,
         texture_streaming_quality: 'low',
@@ -499,7 +627,7 @@ export function heliumNative50Preset(
 
   if (gpu === 'rtx5060') {
     return {
-      launch: { ...baseLaunch, streamBudget: 3400, cardBudget: 6800, keptMipsMb: 320 },
+      launch: { ...baseLaunch, streamBudget: 2800, cardBudget: 6200, keptMipsMb: 64 },
       settings: {
         ...baseSettings,
         upscaler_mode: tier === 'maxfps' ? 'balanced' : 'quality',

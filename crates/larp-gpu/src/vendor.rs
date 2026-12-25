@@ -158,6 +158,7 @@ pub(crate) enum HeliumGpuProfile {
     Rtx4060,
     Rtx5060,
     Nvidia8Gb,
+    Tight8Gb,
     Generic,
 }
 
@@ -168,6 +169,7 @@ impl HeliumGpuProfile {
             Self::Rtx4060 => "rtx4060",
             Self::Rtx5060 => "rtx5060",
             Self::Nvidia8Gb => "nvidia8gb",
+            Self::Tight8Gb => "tight8gb",
             Self::Generic => "generic",
         }
     }
@@ -178,6 +180,7 @@ impl HeliumGpuProfile {
             "rtx4060" | "4060" | "4060ti" | "rtx4060ti" | "ada8" => Some(Self::Rtx4060),
             "rtx5060" | "5060" | "5060ti" | "rtx5060ti" | "blackwell8" => Some(Self::Rtx5060),
             "nvidia8gb" | "8gb" => Some(Self::Nvidia8Gb),
+            "tight8gb" | "amd8gb" | "intel8gb" => Some(Self::Tight8Gb),
             "off" | "generic" | "none" => Some(Self::Generic),
             _ => None,
         }
@@ -192,7 +195,11 @@ impl HeliumGpuProfile {
             return forced;
         }
         if vendor != Vendor::Nvidia {
-            return Self::Generic;
+            return if dedicated_bytes > 0 && dedicated_bytes <= (9 << 30) {
+                Self::Tight8Gb
+            } else {
+                Self::Generic
+            };
         }
         let upper = name.to_ascii_uppercase();
         let is_tight_8gb = dedicated_bytes == 0 || dedicated_bytes <= (9 << 30);
@@ -209,9 +216,12 @@ impl HeliumGpuProfile {
         }
     }
 
-    /// True on RTX 3060 Ti, RTX 4060, RTX 5060, or other <=8 GB NVIDIA GPUs.
+    /// True on RTX 3060 Ti, RTX 4060, RTX 5060, or any <=8 GB NVIDIA/AMD/Intel GPU.
     pub(crate) const fn is_tight_8gb(self) -> bool {
-        matches!(self, Self::Rtx3060Ti | Self::Rtx4060 | Self::Rtx5060 | Self::Nvidia8Gb)
+        matches!(
+            self,
+            Self::Rtx3060Ti | Self::Rtx4060 | Self::Rtx5060 | Self::Nvidia8Gb | Self::Tight8Gb
+        )
     }
 
     /// Idle VRAM spare retention before trimming under target pressure (ms).
@@ -219,16 +229,16 @@ impl HeliumGpuProfile {
     pub(crate) const fn spare_idle_ms(self) -> u64 {
         match self {
             Self::Rtx4060 => 1_500,
-            Self::Rtx3060Ti | Self::Rtx5060 | Self::Nvidia8Gb => 2_000,
+            Self::Rtx3060Ti | Self::Rtx5060 | Self::Nvidia8Gb | Self::Tight8Gb => 2_000,
             Self::Generic => 5_000,
         }
     }
 
-    /// Upload-heap burst spare cap to reduce pinned host RAM on 16 GB PCs.
+    /// Upload-heap burst spare cap to reduce pinned host RAM on 16–32 GB PCs.
     pub(crate) const fn upload_spare_cap(self) -> usize {
         match self {
-            Self::Rtx4060 => 3,
-            Self::Rtx3060Ti | Self::Rtx5060 | Self::Nvidia8Gb => 4,
+            Self::Rtx4060 => 1,
+            Self::Rtx3060Ti | Self::Rtx5060 | Self::Nvidia8Gb | Self::Tight8Gb => 2,
             Self::Generic => 8,
         }
     }

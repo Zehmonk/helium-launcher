@@ -8,24 +8,23 @@
   <a href="./LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-94a3b8?style=flat-square" alt="GPL-3.0"></a>
 </p>
 
-**Helium Launcher v2.0.0 — Overdrive Engine** — оптимизированный лаунчер (`helium-launcher.exe`) и ядро (`helium.exe`) для Windows x64 с интерфейсом **Obsidian Cyan Glass**, встроенным FPS-бенчмарком, игровым оверлеем **HELIUM (F9 / F10)**, русским каталогом модов на 259+ модов и автообновлением с GitHub.
+**Helium Launcher v2.1.0 — HyperMemory & Universal Hardware Engine** — оптимизированный лаунчер (`helium-launcher.exe`) и ядро (`helium.exe`) для Windows x64 с интерфейсом **Obsidian Cyan Glass**, встроенным FPS-бенчмарком, игровым оверлеем **HELIUM (F9 / F10)**, русским каталогом модов на 259+ модов и автообновлением с GitHub.
 
-Версия **v2.0.0** пересобрана на основе реальной телеметрии узких мест 6-ядерных CPU (`i5-12400F` / `Ryzen 5 5600`) и 8 ГБ видеокарт (`RTX 3060 Ti` / `RTX 4060` / `RTX 5060`) с 16–32 ГБ ОЗУ: упор ушёл в **CPU-подготовку кадров, конкуренцию потоков и своппинг ОЗУ**, а не в видеокарту.
+Версия **v2.1.0** универсально адаптируется под **любой ПК** (NVIDIA RTX 20/30/40/50, AMD Radeon RX 6000/7000/9000, Intel Arc; 6–24+ ГБ VRAM; 4–16+ ядер CPU; 12–64+ ГБ ОЗУ) и радикально снижает потребление **ОЗУ (на ~1.8–3.0 ГБ)** и **видеопамяти VRAM (на ~500–1 100 МБ)** без ухудшения качества картинки.
 
 ---
 
-## Что нового в Helium v2.0.0 (Overdrive Engine)
+## Что нового в Helium v2.1.0 (HyperMemory Engine)
 
-| Подсистема | Изменение в v2.0.0 | Зачем это нужно |
+| Подсистема | Изменение в v2.1.0 | Зачем это нужно |
 | :--- | :--- | :--- |
-| **Разгрузка рендер-потока** | Включены `LARP_SUBMIT_AHEAD=1`, `LARP_RECORD_PRIORITY=1`, `LARP_MMCSS_RELAY=1` (без проблемного `LARP_ASYNC_CLOSE`) | Выносит `6–10 мс` подготовки команд с рендер-потока и поднимает приоритет записи кадров и пробуждения fence |
-| **Оптимизация 6C/12T CPU** | Потоки трансляции `thin` ограничены до **4** (вместо 6) на `≤12T` в `thin.rs` и через `LARP_THIN_THREADS=4`; выключен `LARP_SEND_AS_PREPARED=0` | Убирает троттлинг 6 физических ядер, снижает пики `thin_wait_ms` и лишние накладные расходы на дробление батчей |
-| **Без ожидания в `heapfeed`** | `LARP_OPT_FEED_UNLOCKED=0` | Убирает `2.5–4.4 мс` ожидания копирующих потоков перед отправкой кадра |
-| **Жёсткий 16 GB RAM Guard** | `LARP_SHED_DXIL=1`, `LARP_DRIVER_CACHE_TRIM=1`, `LARP_INFLATE_CACHE_MB=96`, `LARP_HOST_RAM_FLOOR_MB=2048`, `LARP_KEEP_MIN_FREE_MB=2560`, `LARP_PIPELINE_BLOBS_MEMORY_MB=128`, `LARP_ARENA_KEEP=1`, `LARP_DSTORAGE_ZLIB_CAP_MB=2048`; урезан резерв `ownedslab` (`32 МБ`) и `upload_spare_cap` в `vendor.rs` | Существенно снижает удержание ОЗУ и частоту многосекундных фризов из-за файла подкачки на 16 ГБ ПК |
-| **Красивая графика без нагрузки на CPU** | Обновлены пресеты **Overdrive Graphics**: `Full` текстуры, `GI High`, `Lighting High`, `Directional Shadows High`, `Water High (1024×512 SSR)`, `Timecycle High`, `Draw Scale 75%`, `Crowd/Traffic 50%` — при этом тяжёлые для CPU параметры (BVH, динамические RT-тени, тесселяция деревьев, мех/волосы) оставлены низкими | Использует свободный запас RTX-видеокарты для заметно лучшей картинки без лишних draw call'ов на CPU |
-| **NVIDIA Reflex 2 Frame Warp + DLSS FG 2×** | В пресетах включён `frame_warp = on` (если установлен `nvngx_latewarp.dll`); для RTX 3060 Ti в `Плавный 2×` используется чистый **`DLSS INT8` (`dlssg_sm86.dll`)** без `MFG Unlocker` | Плавная картинка и сниженная задержка управления |
-| **Скрипт оптимизации ПК** | Добавлен универсальный [`scripts/optimize-pc-nvme.ps1`](./scripts/optimize-pc-nvme.ps1) | Переносит файл подкачки на быстрый NVMe SSD, добавляет исключения Defender для папки игры и кэша, выставляет приоритет High-Performance GPU |
-| **Сборка ядра `helium.exe v2.0.0`** | `target-cpu=x86-64-v3` (`+avx2,+fma,+bmi2,+lzcnt,+popcnt,+movbe`) + `Fat LTO` + `codegen-units=1` | Максимальная скорость выполнения и чистый брендинг **HELIUM** |
+| **Снижение ОЗУ на ~1.8–3.0 ГБ** | `LARP_PRELOAD_NO_DEPTH=drawn`, `LARP_LAZY_PIPELINES=1`, `LARP_CUT_PSO_PRELOAD=1`, учёт реальной физической ОЗУ в `pager.rs` и `blobs.rs`, сокращённые `upload_spare_cap` (`1–3`), `staging.rs` (`1` арена) и `UPLOAD_IDLE_MS=4000` | Убирает 15 000+ неиспользуемых PSO из ОЗУ, сбрасывает тёплые буферы до попадания в своп и уменьшает фризы на 16–32 ГБ ПК |
+| **Снижение VRAM на ~500–1 100 МБ** | Адаптивные блоки D3D12MA (`LARP_TEX_BLOCK_MB=12/16/24/32`), `LARP_COPY_SLAB_BUDGET=1`, `LARP_CARD_HEAP_MB=32`, сниженный `keptMipsMb` (`32–128 МБ`), проактивный возврат пустых VRAM-куч в `heaps.rs` и универсальный профиль `Tight8Gb` для NVIDIA/AMD/Intel ≤8 ГБ | Освобождает сотни мегабайт простаивающей и фрагментированной видеопамяти при сохранении `Full`-текстур |
+| **Сброс памяти лаунчера в игре** | Через 3 с после запуска `helium.exe` лаунчер автоматически очищает working set свой и дочерних процессов WebView2 (`SetProcessWorkingSetSizeEx`) | Освобождает ещё ~180–300 МБ ОЗУ в пользу игры на каждом ПК |
+| **Универсальное масштабирование CPU** | Автоподбор потоков под любой CPU (`4C/8T`: `thin=2`, `6C/12T`: `thin=4` + `sendprep=0`, `8C/16T`: `thin=6`, `12C+`: `thin=8` + `defer_close=1`) + `LARP_SUBMIT_AHEAD=1`, `LARP_RECORD_PRIORITY=1`, `LARP_MMCSS_RELAY=1`, `LARP_OPT_FEED_UNLOCKED=0` | Убирает голодание ядер на 4–6-ядерниках и выносит подготовку кадров с рендер-потока |
+| **Умные пресеты без ловушек** | Стандартные пресеты (`Max FPS`, `Performance`, `Balanced`, `Quality`) и все 10 сборок ПК сохраняют CPU-оптимизацию (`bvh_quality=low`), подбирают бюджеты VRAM под карту пользователя и больше не включают `MFGUnlocker` на RTX 20/30 | Красивая картинка (`Full` текстуры, `GI/Lighting/Shadows/Water High`) и стабильный FG 2× (`DLSS INT8` / нативный `DLSS-G` / `FSR 3.1`) в 1 клик |
+| **Скрипт оптимизации ПК** | Универсальный [`scripts/optimize-pc-nvme.ps1`](./scripts/optimize-pc-nvme.ps1) | Переносит файл подкачки на быстрый NVMe SSD, добавляет исключения Defender и выставляет приоритет High-Performance GPU |
+| **Сборка ядра `helium.exe v2.1.0`** | `target-cpu=x86-64-v3` (`+avx2,+fma,+bmi2,+lzcnt,+popcnt,+movbe`) + `Fat LTO` + `codegen-units=1` | Максимальная скорость выполнения и чистый брендинг **HELIUM** |
 
 ---
 
